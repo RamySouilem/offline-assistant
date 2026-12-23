@@ -54,3 +54,17 @@ def test_running_again_when_finished_adds_nothing(archive, tmp_path):
     for _ in range(2):
         index.build(archive, index.open_table(tmp_path, "test"), FakeEmbedder())
     assert rows(index.open_table(tmp_path, "test")) == EVERYTHING
+
+
+def test_member_profiles_are_not_read(archive):
+    paths = [page.path for page in index.read_pages(archive)]
+    assert sorted(paths) == ["Device/Empty", "Device/Laptop", "Guide/Fan/1"]
+
+
+def test_progress_counts_the_pages_of_earlier_runs(archive, capsys, monkeypatch):
+    monkeypatch.setattr(index, "LOG_SECONDS", 0)
+    last_entry = archive.all_entry_count
+    progress = index._Progress(4, index._pages_before(archive, last_entry))
+    progress.pages_read = 1
+    progress.log("Guide/Fan/1")
+    assert capsys.readouterr().out.startswith("4 of about 4 pages")
