@@ -1,0 +1,5 @@
+# offline-assistant
+
+Ask a question, get an answer from an offline library, with links to the pages it came from. Everything runs on my [home server](https://github.com/RamySouilem/homelab): a laptop with 2 cores, 8 GB of RAM and no GPU.
+
+It will search iFixit's repair guides first, then Wikipedia, both already on the server as [Kiwix](https://kiwix.org) files.
