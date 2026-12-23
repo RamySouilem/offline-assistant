@@ -25,6 +25,8 @@ from assistant.ifixit import parse_page
 # Saved this many passages at a time, so stopping loses a minute of work at most.
 SAVE_EVERY = 256
 LOG_SECONDS = 60
+# Member profiles: more than half of iFixit's pages, with nothing to answer from.
+SKIP = ("User/",)
 
 SCHEMA = pa.schema(
     [
@@ -47,10 +49,10 @@ class IndexedPage:
 
 
 def read_pages(archive: Archive, first_entry: int = 0) -> Iterator[IndexedPage]:
-    """Yield every HTML page from first_entry on, including those without text."""
+    """Yield the HTML pages from first_entry on, including those without text."""
     for entry_id in range(first_entry, archive.all_entry_count):
         entry = archive.get_entry_by_id(entry_id)
-        if entry.is_redirect:
+        if entry.is_redirect or entry.path.startswith(SKIP):
             continue
         item = entry.get_item()
         if not item.mimetype.startswith("text/html"):
@@ -69,10 +71,11 @@ def build(archive: Archive, table: lancedb.table.Table, embedder: Embedder) -> N
     first_entry = _next_entry(table)
     if first_entry:
         print(f"Carrying on after {table.count_rows():,} passages.", flush=True)
-    progress = _Progress(archive.article_count)
+    # The article count leaves out the profiles, so it's the number of pages to read.
+    progress = _Progress(archive.article_count, _pages_before(archive, first_entry))
     waiting: list[IndexedPage] = []
     for page in read_pages(archive, first_entry):
-        progress.pages += 1
+        progress.pages_read += 1
         waiting.append(page)
         if sum(len(p.chunks) for p in waiting) >= SAVE_EVERY:
             progress.passages += _save(table, embedder, waiting)
@@ -114,10 +117,23 @@ def _save(table: lancedb.table.Table, embedder: Embedder, pages: list[IndexedPag
     return len(rows)
 
 
+def _pages_before(archive: Archive, entry_id: int) -> int:
+    """Pages an earlier run already read. Looks only at the file's directory, so it's quick."""
+    entries = (archive.get_entry_by_id(i) for i in range(entry_id))
+    return sum(
+        not entry.is_redirect
+        and not entry.path.startswith(SKIP)
+        and entry.get_item().mimetype.startswith("text/html")
+        for entry in entries
+    )
+
+
 class _Progress:
-    def __init__(self, total_pages: int):
-        self.total_pages = total_pages
-        self.pages = self.passages = 0
+    """Logs the speed and the time left once a minute."""
+
+    def __init__(self, total_pages: int, pages_before: int):
+        self.total_pages, self.pages_before = total_pages, pages_before
+        self.pages_read = self.passages = 0
         self._start = self._last_log = time.monotonic()
 
     def log(self, path: str) -> None:
@@ -126,9 +142,12 @@ class _Progress:
             return
         self._last_log = now
         elapsed = now - self._start
+        done = self.pages_before + self.pages_read
+        hours_left = max(self.total_pages - done, 0) * elapsed / self.pages_read / 3600
         print(
-            f"{self.pages:,} pages this run (library: {self.total_pages:,}), "
-            f"{self.passages:,} passages, {self.passages / elapsed:.1f} per second, at {path}",
+            f"{done:,} of about {self.total_pages:,} pages, "
+            f"{self.passages / elapsed:.1f} passages per second, "
+            f"about {hours_left:.1f} hours left, at {path}",
             flush=True,
         )
 
