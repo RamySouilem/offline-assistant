@@ -12,6 +12,28 @@ This reads a sample of a ZIM file and estimates how many passages there are to i
 nice -n 19 python -m assistant.survey ~/kiwix/zim/ifixit_en_all_2025-12.zim
 ```
 
+## Building the index
+
+```
+nice -n 19 python -m assistant.index ~/kiwix/zim/ifixit_en_all_2025-12.zim --data /mnt/data/rag
+```
+
+This takes hours. It logs its speed every minute, and it can be stopped at any time: the same command carries on where it stopped. The first run downloads the embedding model (135 MB), and after that everything works offline.
+
+### Why this embedding model
+
+I compared three models on 34 real iFixit pages and 29 questions in English, French and Arabic, using two CPU cores:
+
+| Model | Right page first | Arabic only | Passages per second |
+|---|---|---|---|
+| **multilingual-e5-small, 8-bit** | 28 of 29 | 6 of 6 | 39 |
+| multilingual-e5-small | 28 of 29 | 6 of 6 | 12 |
+| granite-embedding-97m-multilingual-r2 | 26 of 29 | 6 of 6 | 13 |
+| granite-embedding-97m-multilingual-r2, 8-bit | 22 of 29 | 4 of 6 | 14 |
+| bge-small-en-v1.5 | 24 of 29 | 2 of 6 | 19 |
+
+The test is small, so it only settles the first version. The speeds are from a newer CPU than the server's.
+
 ## Development
 
 Needs Python 3.12 or newer.
