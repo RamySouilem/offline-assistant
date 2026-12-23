@@ -32,6 +32,7 @@ def archive(tmp_path):
         creator.add_item(Page("Guide/Fan/1", GUIDE))
         creator.add_item(Page("Device/Laptop", DEVICE.format(summary="A laptop.", wiki="")))
         creator.add_item(Page("Device/Empty", DEVICE.format(summary="", wiki="")))
+        creator.add_item(Page("User/1/Someone", "<h1>Someone</h1>"))
         creator.add_item(Page("images/fan", "not a page", "image/jpeg"))
         creator.add_redirection("Guide/Old", "Old name", "Guide/Fan/1", {})
     return Archive(path)
