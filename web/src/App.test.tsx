@@ -41,7 +41,7 @@ const sources = [
 async function askQuestion(text: string) {
   const user = userEvent.setup();
   render(<App />);
-  await user.type(screen.getByLabelText("Your question"), `${text}{Enter}`);
+  await user.type(screen.getByLabelText(/needs fixing/), `${text}{Enter}`);
   return user;
 }
 
@@ -49,11 +49,11 @@ test("shows the sources while the answer is still on its way", async () => {
   const server = fakeServer();
   await askQuestion("LG G5 battery");
   server.send({ type: "searching" });
-  await screen.findByText(/Searching iFixit/);
+  await screen.findByText("Searching iFixit");
   server.send({ type: "sources", sources });
   const link = await screen.findByRole("link", { name: "LG G5" });
   expect(link.getAttribute("href")).toBe("http://kiwix/g5");
-  expect(screen.getByText(/Reading the pages below/)).toBeTruthy();
+  expect(screen.getByText("Reading the sources")).toBeTruthy();
   expect(JSON.parse(server.fetch.mock.calls[0]![1].body as string)).toEqual({
     question: "LG G5 battery",
   });
@@ -72,7 +72,8 @@ test("joins the pieces and links the citations", async () => {
   expect(citation.getAttribute("href")).toBe("http://kiwix/battery");
   expect(screen.queryByRole("link", { name: "7" })).toBeNull();
   const list = within(screen.getByRole("list", { name: "Sources" }));
-  expect(list.getAllByRole("listitem").map((item) => item.className)).toEqual(["used", ""]);
+  const used = list.getAllByRole("listitem").map((item) => /used in the answer/.test(item.textContent!));
+  expect(used).toEqual([true, false]);
   expect(await screen.findByRole("button", { name: "Ask" })).toBeTruthy();
 });
 
@@ -90,7 +91,7 @@ test("Stop ends the question and allows the next one", async () => {
   server.send({ type: "searching" });
   await user.click(await screen.findByRole("button", { name: "Stop" }));
   await screen.findByText("Stopped.");
-  await user.type(screen.getByLabelText("Your question"), "again{Enter}");
+  await user.type(screen.getByLabelText(/needs fixing/), "again{Enter}");
   expect(server.fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -99,7 +100,7 @@ test("reports a server error and a lost connection", async () => {
   const user = await askQuestion("one");
   await screen.findByText(/status 502/);
   const server = fakeServer();
-  await user.type(screen.getByLabelText("Your question"), "two{Enter}");
+  await user.type(screen.getByLabelText(/needs fixing/), "two{Enter}");
   server.send({ type: "text", text: "Pull" });
   server.close();
   await screen.findByText(/connection closed/);

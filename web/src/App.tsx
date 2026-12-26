@@ -1,12 +1,16 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { type AskEvent, ask } from "./api";
 import { Answer } from "./Answer";
+import { Balloon } from "./Balloon";
 import { type Entry, applyEvent, newEntry } from "./entry";
+import { Logo } from "./Logo";
+import { PhoneDrawing } from "./PhoneDrawing";
 
+/** Each one is about the part with the same number in the drawing. */
 const EXAMPLES = [
   "How do I replace the battery of an LG G5?",
   "Mon Xperia XZ1 Compact ne vibre plus",
-  "كيف أغير بطارية Lenovo ThinkPad X201؟",
+  "الكاميرا الأمامية في سامسونج جالاكسي S23 لا تعمل",
 ];
 
 export function App() {
@@ -14,6 +18,7 @@ export function App() {
   const [question, setQuestion] = useState("");
   const running = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState<number | null>(null);
 
   useEffect(() => () => running.current?.abort(), []);
 
@@ -62,52 +67,79 @@ export function App() {
     }
   }
 
+  const asked = entries.length > 0;
   return (
-    <main>
+    <>
       <header>
-        <h1>Offline assistant</h1>
-        <p>Repair questions, answered from iFixit on this server.</p>
+        <Logo />
+        <span className="arabic-name" lang="ar" dir="rtl">
+          دليل
+        </span>
+        <p>Repair answers from iFixit, offline</p>
       </header>
-
-      <form onSubmit={onSubmit}>
-        <label htmlFor="question">Your question</label>
-        <textarea
-          id="question"
-          dir="auto"
-          rows={2}
-          maxLength={500}
-          value={question}
-          onChange={(event) => setQuestion(event.target.value)}
-          onKeyDown={onKeyDown}
-          aria-describedby="hint"
-        />
-        <div className="actions">
+      <main className={asked ? "asked" : "start"}>
+        <form onSubmit={onSubmit}>
+          <h1>
+            <label htmlFor="question">
+              {asked ? "What else needs fixing?" : "What needs fixing?"}
+            </label>
+          </h1>
+          <div className="field">
+            <textarea
+              id="question"
+              dir="auto"
+              rows={2}
+              maxLength={500}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={onKeyDown}
+              aria-describedby="hint"
+            />
+            {busy ? (
+              <button type="button" className="stop" onClick={() => running.current?.abort()}>
+                Stop
+              </button>
+            ) : (
+              <button type="submit" disabled={!question.trim()}>
+                Ask
+              </button>
+            )}
+          </div>
           <p id="hint">Name the brand and model. Each question is answered on its own.</p>
-          {busy ? (
-            <button type="button" className="stop" onClick={() => running.current?.abort()}>
-              Stop
-            </button>
-          ) : (
-            <button type="submit" disabled={!question.trim()}>
-              Ask
-            </button>
-          )}
-        </div>
-      </form>
+        </form>
 
-      {entries.length === 0 && (
-        <section className="examples" aria-label="Examples">
-          {EXAMPLES.map((example) => (
-            <button key={example} type="button" dir="auto" onClick={() => void submit(example)}>
-              {example}
-            </button>
-          ))}
-        </section>
-      )}
+        {!asked && (
+          <>
+            <ol className="examples" aria-label="Examples">
+              {EXAMPLES.map((example, index) => (
+                <li key={example}>
+                  <button
+                    type="button"
+                    className={part === index + 1 ? "active" : undefined}
+                    onClick={() => void submit(example)}
+                    onPointerEnter={() => setPart(index + 1)}
+                    onPointerLeave={() => setPart(null)}
+                    onFocus={() => setPart(index + 1)}
+                    onBlur={() => setPart(null)}
+                  >
+                    <Balloon number={index + 1} filled />
+                    <span dir="auto">{example}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <PhoneDrawing
+              active={part}
+              onActive={setPart}
+              onPick={(number) => void submit(EXAMPLES[number - 1]!)}
+            />
+          </>
+        )}
 
-      {entries.map((entry) => (
-        <Answer key={entry.id} entry={entry} />
-      ))}
-    </main>
+        {entries.map((entry) => (
+          <Answer key={entry.id} entry={entry} />
+        ))}
+      </main>
+    </>
   );
 }

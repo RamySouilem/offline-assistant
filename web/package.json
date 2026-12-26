@@ -8,6 +8,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/kufam": "^6.0.0",
+    "@fontsource/ibm-plex-sans-arabic": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
