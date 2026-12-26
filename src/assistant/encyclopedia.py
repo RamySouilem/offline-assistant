@@ -10,7 +10,7 @@ import html
 import math
 import re
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Collection, Iterable, Iterator, Sequence
 from pathlib import Path
 from posixpath import dirname, join, normpath
 from urllib.parse import unquote
@@ -46,6 +46,11 @@ MAX_QUERY = 40  # tokens
 MAX_DISTANCE = 0.17
 # Articles this much farther away than the best one only cost reading time.
 MARGIN = 0.04
+# For the order of the articles, one that the question names counts as this much closer,
+# and one as this much closer for each time its page is ten times larger. Without this,
+# the hockey player Michelangelo Rampulla came before Michelangelo.
+NAME_BONUS = 0.03
+SIZE_BONUS = 0.02
 WEIGHTS = np.array([0.5, 0.5], np.float32)
 
 # Words that ask, and small words. They say nothing about which article is meant.
@@ -112,7 +117,7 @@ class Encyclopedia:
     def find(self, question: str, query: str) -> list[Source]:
         """The articles to answer from. Empty when nothing is close to the question."""
         articles = self.search(question, query)
-        if not articles or articles[0][0].distance > MAX_DISTANCE:
+        if min((a[0].distance for a in articles[:SOURCES]), default=1) > MAX_DISTANCE:
             return []
         best = articles[0][0]
         close = [a for a in articles[:SOURCES] if a[0].distance <= best.distance + MARGIN]
@@ -131,6 +136,7 @@ class Encyclopedia:
         """The closest passages of each article, best article first."""
         # An English question can name the article better than the query does: "sky blue".
         texts = [query] if detect(question) or question == query else [query, question]
+        named = {path for text in texts for path in self._named(text)}
         articles = dict.fromkeys(path for text in texts for path in self._candidates(text))
         # The question itself counts too, because the query can miss its point.
         asked = np.stack([self._embedder.query(query), self._embedder.query(question)])
@@ -155,7 +161,15 @@ class Encyclopedia:
             path, c = compared[i]
             passage = Passage(path, c.title, c.heading, c.text, c.number, float(distances[i]))
             found.setdefault(path, []).append(passage)
-        return list(found.values())
+        return sorted(
+            found.values(),
+            key=lambda passages: passages[0].distance - self._bonus(passages[0].path, named),
+        )
+
+    def _bonus(self, path: str, named: Collection[str]) -> float:
+        """The main article about something is usually the longest, and has the shortest name."""
+        size = self._archive.get_entry_by_path(path).get_item().size
+        return NAME_BONUS * (path in named) + SIZE_BONUS * math.log10(size)
 
     def passages(self, path: str) -> list[Chunk]:
         page = parse_article(bytes(self._archive.get_entry_by_path(path).get_item().content))

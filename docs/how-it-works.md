@@ -29,6 +29,7 @@ The Wikipedia file from Kiwix is over 120 GB, and turning it into vectors would 
 2. Dot looks for article titles inside the query. Wikipedia's redirects help here: "axolotls" and "Chernobyl accident" both lead to the right article. So do the names of sections.
 3. The built-in search adds up to six articles that contain every word. If there are too few, the last words are dropped.
 4. Those articles are split into passages. The 24 that share the most words with the query are compared with the question by the embedding model.
+5. The articles are sorted by their closest passage, with a bonus for an article that the question names and for a long one. Otherwise "when was Michelangelo born" was answered with the birthday of Michelangelo Rampulla, a hockey player.
 
 An English question goes through steps 2 and 3 a second time in its own words, because the query can lose the point: "blue sky reason" finds less than "why is the sky blue".
 
@@ -67,12 +68,12 @@ For Wikipedia, add the file. Here the right article has to be in the first three
 python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wikipedia FILE
 ```
 
-| English Wikipedia file | Tune | Test |
+| A million articles (`top1m_nopic`) | Tune | Test |
 |---|---|---|
-| About 50,000 articles (`top_nopic`) | 28 of 30 | 26 of 30 |
-| About a million articles (`top1m_nopic`) | 28 of 30 | 26 of 30 |
+| Closest passage first: right article first / in the first three | 33 / 38 of 40 | 28 / 36 of 40 |
+| With the bonus for the main article | 38 / 39 of 40 | 35 / 38 of 40 |
 
-With the introductions of the 50,000 most important articles as vectors too, the total in the larger file went from 54 to 56 of the 60 questions. That is the best case, because the full index has many more articles to choose from. Most of the other misses come from a wrong query, or from a similar title winning.
+An earlier test with 60 of these questions gave the same score with 50,000 articles as with a million. In that test, before the bonus, adding the introductions of the 50,000 most important articles as vectors took the total from 54 to 56 of 60. That is the best case, because the full index has many more articles to choose from.
 
 ## Learning from real questions
 
