@@ -43,6 +43,9 @@ class Libraries:
     def for_question(self, question):
         return self.libraries
 
+    def complete(self, question, before, answer):
+        return question if question == "why?" else f"{question} {before} {answer}"
+
     def warm_up(self):
         self.loaded += 1
         if self.error:
@@ -89,6 +92,31 @@ def test_streams_the_sources_before_the_answer(ask):
         {"type": "text", "text": "it [1]."},
         {"type": "done", "cited": [1]},
     ]
+
+
+def ask_after(assistant, question):
+    client = TestClient(create_app(Libraries(assistant), "http://kiwix"))
+    body = {"question": question, "previous": {"question": "LG  G5?", "answer": "Pull."}}
+    response = client.post("/api/ask", json=body)
+    return [json.loads(line) for line in response.text.splitlines()]
+
+
+def test_a_follow_up_question_is_written_out_first(assistant):
+    events = ask_after(assistant, "and then?")
+    assert events[:2] == [
+        {"type": "understanding"},
+        {"type": "understood", "question": "and then? LG G5? Pull."},
+    ]
+    assert assistant.asked == ["and then? LG G5? Pull."]
+
+
+def test_a_question_that_stays_the_same_is_not_repeated(assistant):
+    assert [event["type"] for event in ask_after(assistant, "why?")][:2] == [
+        "understanding",
+        "rephrasing",
+    ]
+    clear = ask_after(assistant, "how do I open a MacBook Air 2015")
+    assert clear[0]["type"] == "rephrasing"
 
 
 def test_no_sources_means_no_answer(ask, assistant):

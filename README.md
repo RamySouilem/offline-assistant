@@ -4,7 +4,7 @@ Ask Dot a question, and it answers from an offline copy of Wikipedia, or of iFix
 
 ![Dot's start page: "What do you want to know?" next to a drawing of a page, a map and an open phone, with a numbered yellow dot on each](docs/dot.png)
 
-You can ask in English, French or Arabic, even though both libraries are only in English.
+You can ask in English, French or Arabic, even though both libraries are only in English. Follow-up questions work too: after an answer about Michelangelo, "when was he born" is enough.
 
 ## How it works
 

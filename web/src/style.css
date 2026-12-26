@@ -453,6 +453,27 @@ h2 button[aria-expanded="false"] {
   white-space: pre-wrap;
 }
 
+.answer .understood {
+  margin-bottom: 0.8rem;
+  color: var(--muted);
+  font-size: 1rem;
+}
+
+.understood button {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.understood button:hover {
+  text-decoration-thickness: 3px;
+}
+
 .citation {
   margin-inline: 0.1em;
   border-radius: 50%;

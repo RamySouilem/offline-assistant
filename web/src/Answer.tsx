@@ -9,6 +9,7 @@ const STEPS = ["Rephrase", "Search", "Read", "Write"];
 
 /** The position in STEPS. */
 const STEP: Partial<Record<Entry["state"], number>> = {
+  understanding: 0,
   rephrasing: 0,
   searching: 1,
   reading: 2,
@@ -20,10 +21,12 @@ type Props = {
   onToggle: () => void;
   onStop: () => void;
   onAskAgain: () => void;
+  /** Asks a misunderstood follow-up again, as a question of its own. */
+  onAskAlone: () => void;
   onRate: (rating: Rating | null) => void;
 };
 
-export function Answer({ entry, onToggle, onStop, onAskAgain, onRate }: Props) {
+export function Answer({ entry, onToggle, onStop, onAskAgain, onAskAlone, onRate }: Props) {
   const sheet = useRef<HTMLElement>(null);
   const [pointed, setPointed] = useState<number | null>(null);
   const [leader, setLeader] = useState("");
@@ -50,6 +53,14 @@ export function Answer({ entry, onToggle, onStop, onAskAgain, onRate }: Props) {
       </h2>
       {/* Hidden rather than removed, or the timer would start again. */}
       <div className="answer" hidden={!entry.open}>
+        {entry.understood && (
+          <p className="understood">
+            Understood as “<span dir="auto">{entry.understood}</span>”.{" "}
+            <button type="button" onClick={onAskAlone}>
+              Ask it as a new question
+            </button>
+          </p>
+        )}
         <div aria-live="polite">
           {entry.text && (
             <p dir="auto">
@@ -175,6 +186,8 @@ function progress({ state, search, sources }: Entry): string {
       return "Sending the question";
     case "waiting":
       return "Waiting for another question to finish";
+    case "understanding":
+      return "Working out what the question is about";
     case "rephrasing":
       return "Turning the question into a search";
     case "searching":

@@ -24,9 +24,15 @@ from starlette.types import Receive, Scope, Send
 
 from assistant import ratings
 from assistant.ask import cited, clean
+from assistant.followup import is_complete
 from assistant.libraries import Libraries, add_arguments, open_libraries
 
 PORT = 8100
+
+
+class Exchange(BaseModel):
+    question: Annotated[str, StringConstraints(max_length=20_000), AfterValidator(clean)]
+    answer: Annotated[str, StringConstraints(max_length=20_000)]
 
 
 class Ask(BaseModel):
@@ -37,6 +43,8 @@ class Ask(BaseModel):
         AfterValidator(clean),
         StringConstraints(min_length=1),
     ]
+    # What a follow-up question can point back to. The server itself remembers nothing.
+    previous: Exchange | None = None
 
 
 class EventStream(StreamingResponse):
@@ -93,13 +101,23 @@ def create_app(
         finally:
             loading.release()
 
-    def events(question: str, stopped: threading.Event) -> Iterator[dict]:
+    def events(
+        question: str, previous: Exchange | None, stopped: threading.Event
+    ) -> Iterator[dict]:
         if turn.locked():
             yield {"type": "waiting"}
         with turn:
             if stopped.is_set():
                 return
             try:
+                if previous and not is_complete(question):
+                    yield {"type": "understanding"}
+                    asked = question
+                    question = libraries.complete(asked, previous.question, previous.answer)
+                    if stopped.is_set():
+                        return
+                    if question != asked:
+                        yield {"type": "understood", "question": question}
                 for library in libraries.for_question(question):
                     yield {"type": "rephrasing"}
                     query = library.rephrase(question)
@@ -141,7 +159,7 @@ def create_app(
     async def ask(body: Ask) -> EventStream:
         """One JSON object per line, sent as soon as each part is ready."""
         stopped = threading.Event()
-        return EventStream(events(body.question, stopped), stopped)
+        return EventStream(events(body.question, body.previous, stopped), stopped)
 
     @app.post("/api/warm-up", status_code=202)
     def warm_up(tasks: BackgroundTasks) -> None:

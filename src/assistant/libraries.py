@@ -6,7 +6,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Protocol
 
-from assistant import ollama
+from assistant import followup, ollama
 from assistant.ask import Assistant, Source
 from assistant.embed import Embedder
 from assistant.encyclopedia import Encyclopedia
@@ -36,6 +36,10 @@ class Libraries:
     def warm_up(self) -> None:
         """Load the language model, which both libraries share."""
         ollama.load(self._url)
+
+    def complete(self, question: str, before: str, answer: str) -> str:
+        """A follow-up question, written out in full."""
+        return followup.complete(question, before, answer, self._url)
 
     def for_question(self, question: str) -> list[Library]:
         """The library to ask, and the one to try if that doesn't find anything."""

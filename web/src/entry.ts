@@ -1,12 +1,17 @@
-import type { AskEvent, Rating, Source } from "./api";
+import type { AskEvent, Exchange, Rating, Source } from "./api";
 
 export type Entry = {
   id: number;
   question: string;
+  /** What came before it, if anything. */
+  previous?: Exchange;
+  /** A follow-up question, written out in full by the server. */
+  understood?: string;
   open: boolean;
   state:
     | "sending"
     | "waiting"
+    | "understanding"
     | "rephrasing"
     | "searching"
     | "reading"
@@ -32,11 +37,12 @@ export type Entry = {
 
 let lastId = 0;
 
-export function newEntry(question: string): Entry {
+export function newEntry(question: string, previous?: Exchange): Entry {
   lastId += 1;
   return {
     id: lastId,
     question,
+    previous,
     open: true,
     state: "sending",
     sources: [],
@@ -60,9 +66,12 @@ export function isFinished(entry: Entry): boolean {
 export function applyEvent(entry: Entry, event: AskEvent | { type: "stopped" }): Entry {
   switch (event.type) {
     case "waiting":
+    case "understanding":
     case "rephrasing":
     case "stopped":
       return { ...entry, state: event.type };
+    case "understood":
+      return { ...entry, understood: event.question };
     case "searching":
       return { ...entry, state: "searching", search: event };
     case "sources":

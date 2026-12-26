@@ -27,7 +27,7 @@ export function RatingButtons({
     setMessage("");
     try {
       await rate(entry.ratingId, next, {
-        question: entry.question,
+        question: entry.understood ?? entry.question,
         query: entry.search?.query ?? "",
         answer: entry.text,
         sources: entry.sources,
