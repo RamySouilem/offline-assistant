@@ -25,6 +25,16 @@ The Wikipedia file from Kiwix is over 120 GB, and turning it into vectors would 
 
 An English question goes through steps 2 and 3 a second time in its own words, because the query can lose the point: "blue sky reason" finds less than "why is the sky blue".
 
+### Optional: an index of the introductions
+
+The built-in search needs shared words. [intros.py](../src/assistant/intros.py) turns the first 300 characters of every article into a vector, so that Dot can also propose six articles that say the same thing in other words:
+
+```
+python -m assistant.intros wikipedia_en_all_mini_2026-09.zim --data /mnt/data/rag
+```
+
+The "mini" file from Kiwix has only the introductions, so it's quick to read, and it can be deleted afterwards. For about 7 million articles this takes the server three to four days. It can be stopped at any time, and the same command carries on. Dot uses the index once it's complete and Dot has been restarted. In a test with 7 million vectors it took 8 GB of disk, 140 MB of memory in Dot, and about 0.06 seconds per search.
+
 ## Measuring the search
 
 ```
@@ -55,7 +65,7 @@ python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wi
 | About 50,000 articles (`top_nopic`) | 28 of 30 | 26 of 30 |
 | About a million articles (`top1m_nopic`) | 28 of 30 | 26 of 30 |
 
-I also tried turning the introductions of the 50,000 most important articles into vectors, to propose more articles. In the larger file that only raised the total from 54 to 56 of the 60 questions, and doing it for every article would keep this CPU busy for about three days. Most of the misses come from a wrong query or from a similar title winning, which it doesn't fix.
+With the introductions of the 50,000 most important articles as vectors too, the total in the larger file went from 54 to 56 of the 60 questions. That is the best case, because the full index has many more articles to choose from. Most of the other misses come from a wrong query, or from a similar title winning.
 
 ## Learning from real questions
 

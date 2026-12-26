@@ -20,6 +20,7 @@ from assistant import ollama
 from assistant.ask import SOURCES
 from assistant.embed import Embedder
 from assistant.encyclopedia import Encyclopedia
+from assistant.intros import open_intros
 from assistant.rewrite import rewrite
 from assistant.search import CANDIDATES, LIBRARY, Passage, all_searches, merge, open_library
 
@@ -100,7 +101,9 @@ def main() -> None:
         parser.error(f"no {args.split} questions in {args.questions}")
     embedder = Embedder(args.data / "models", args.threads)
     if args.wikipedia:
-        measure_wikipedia(Encyclopedia(args.wikipedia, embedder, args.ollama), questions)
+        measure_wikipedia(
+            Encyclopedia(args.wikipedia, embedder, args.ollama, open_intros(args.data)), questions
+        )
         return
     table = open_library(args.data, args.library)
 
