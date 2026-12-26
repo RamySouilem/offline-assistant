@@ -120,20 +120,32 @@ def complete(question: str, before: str, answer: str, url: str = ollama.URL) -> 
     """The question written out in full. `before` is the question that `answer` belongs to."""
     if is_complete(question):
         return question
-    turns = [
-        turn
-        for *asked, full in EXAMPLES[detect(question)]
-        for turn in (("user", _conversation(*asked)), ("assistant", full))
-    ]
     answer = re.sub(r"\s*\[[\d,،\s]+\]", "", answer)[:MAX_ANSWER]
     asked = _conversation(before, answer, question)
-    written = "".join(ollama.chat(PROMPT, asked, MAX_TOKENS, url, turns)).strip().split("\n")[0]
+    written = (
+        "".join(ollama.chat(PROMPT, asked, MAX_TOKENS, url, _examples(question)))
+        .strip()
+        .split("\n")[0]
+    )
     # Much longer means that it answered the question.
     longest = len(question) + len(before) + 60
     if written != question and len(written) <= longest and _keeps(question, written):
         return written
     # Left as it was, although it points back: the searches then need the earlier names.
     return f"{question} ({before})" if _points_back(question) else question
+
+
+def read_ahead(question: str, url: str = ollama.URL) -> None:
+    """Prepare for a follow-up in the language of this question, while its answer is read."""
+    ollama.read_ahead(PROMPT, url, _examples(question))
+
+
+def _examples(question: str) -> list[tuple[str, str]]:
+    return [
+        turn
+        for *asked, full in EXAMPLES[detect(question)]
+        for turn in (("user", _conversation(*asked)), ("assistant", full))
+    ]
 
 
 def _points_back(question: str) -> bool:

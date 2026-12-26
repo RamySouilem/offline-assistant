@@ -61,3 +61,11 @@ def test_an_error_halfway_is_raised(monkeypatch):
 def test_names_the_model_dropped_are_added_back(model, question, answer, query):
     model(answer)
     assert rewrite.rewrite(question) == query
+
+
+def test_reads_ahead_up_to_where_the_question_starts(model):
+    sent = model("")
+    rewrite.read_ahead("http://ollama")
+    assert sent["url"] == "http://ollama/api/generate"
+    start, end = f"system\n{rewrite.PROMPT}<|im_end|>", "<|im_start|>user\n"
+    assert sent["prompt"] == f"<|im_start|>{start}\n{end}"

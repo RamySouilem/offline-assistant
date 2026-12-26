@@ -107,7 +107,7 @@ def run(table, tmp_path, monkeypatch, capsys):
                 return distance_vector
 
         monkeypatch.setattr(libraries, "Embedder", QueryEmbedder)
-        monkeypatch.setattr(ask, "rewrite", lambda question, url: question)
+        monkeypatch.setattr(ask.rewrite, "rewrite", lambda question, url: question)
         monkeypatch.setattr(ask.ollama, "chat", answer)
         arguments = ["ask", "Acme laptop", "--data", str(tmp_path), "--library", "test"]
         monkeypatch.setattr(sys, "argv", arguments)

@@ -1,6 +1,8 @@
 import json
+import re
 import threading
 import time
+from queue import Queue
 
 import httpx
 import pytest
@@ -37,8 +39,8 @@ class FakeLibrary:
 class Libraries:
     def __init__(self, *libraries):
         self.libraries = libraries
-
         self.loaded, self.error = 0, None
+        self.answered = Queue()
 
     def for_question(self, question):
         return self.libraries
@@ -46,7 +48,9 @@ class Libraries:
     def complete(self, question, before, answer):
         return question if question == "why?" else f"{question} {before} {answer}"
 
-    def warm_up(self):
+    def warm_up(self, is_busy, answered):
+        assert not is_busy()
+        self.answered.put(answered)
         self.loaded += 1
         if self.error:
             raise self.error
@@ -119,6 +123,13 @@ def test_a_question_that_stays_the_same_is_not_repeated(assistant):
     assert clear[0]["type"] == "rephrasing"
 
 
+def test_logs_the_time_of_each_step_but_not_the_question(ask, capsys):
+    ask("my secret question")
+    log = capsys.readouterr().out
+    assert re.search(r"Answered from iFixit in [\d.]+ s \(wait 0.0, .*search .*read .*write", log)
+    assert "secret" not in log
+
+
 def test_no_sources_means_no_answer(ask, assistant):
     assistant.sources = []
     assert ask("boil an egg")[2:] == [
@@ -149,6 +160,13 @@ def test_loads_the_model_when_the_page_opens(assistant, capsys):
     assert client.post("/api/warm-up").status_code == 202
     assert libraries.loaded == 2
     assert "connection refused" in capsys.readouterr().err
+
+
+def test_prepares_for_a_follow_up_after_each_answer(assistant):
+    libraries = Libraries(assistant)
+    client = TestClient(create_app(libraries, "http://kiwix"))
+    client.post("/api/ask", json={"question": "Où est la pile ?"})
+    assert libraries.answered.get(timeout=5) == "Où est la pile ?"
 
 
 def test_reports_that_ollama_is_down_and_takes_the_next_question(ask, assistant):

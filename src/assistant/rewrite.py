@@ -27,6 +27,11 @@ Quelle pile pour une montre Casio F-91W ? => Casio F-91W battery type
 ما هي سعة ثلاجة سامسونج RT38؟ => Samsung RT38 capacity"""
 
 
+def read_ahead(url: str = ollama.URL) -> None:
+    """Let the model read the instructions before there is a question."""
+    ollama.read_ahead(PROMPT, url)
+
+
 def rewrite(question: str, url: str = ollama.URL) -> str:
     """Raises OSError when Ollama can't be reached or doesn't have the model."""
     answer = "".join(ollama.chat(PROMPT, f"{question} =>", MAX_TOKENS, url))

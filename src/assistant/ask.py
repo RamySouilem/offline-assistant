@@ -13,11 +13,10 @@ from dataclasses import dataclass
 
 import lancedb
 
-from assistant import ollama
+from assistant import ollama, rewrite
 from assistant.device import same_device
 from assistant.embed import Embedder
 from assistant.language import detect
-from assistant.rewrite import rewrite
 from assistant.search import COLUMNS, Passage, all_searches, merge
 
 # The model reads about 45 tokens a second on the server: this is up to 20 seconds.
@@ -145,9 +144,13 @@ class Assistant:
         self.book = table.name
         self.size = f"{table.count_rows():,} passages"
 
+    def read_ahead(self) -> None:
+        """Let the model read the instructions of `rephrase` before there is a question."""
+        rewrite.read_ahead(self._url)
+
     def rephrase(self, question: str) -> str:
         """The question as a short English search query."""
-        return rewrite(question, self._url)
+        return rewrite.rewrite(question, self._url)
 
     def find(self, question: str, query: str) -> list[Source]:
         """The pages to answer from. Empty when nothing is close to the question."""

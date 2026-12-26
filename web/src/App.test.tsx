@@ -273,6 +273,17 @@ test("shows the passages behind a source", async () => {
   expect(within(passages).getByText("Pull.")).toBeTruthy();
 });
 
+test("shows the first passage until the answer starts", async () => {
+  const server = fakeServer();
+  await askQuestion("LG G5 battery");
+  server.send({ type: "sources", sources: [{ ...sources[0]!, passages: ["Press the button."] }] });
+  const preview = await screen.findByRole("figure");
+  expect(preview.textContent).toContain("Press the button.");
+  server.send({ type: "text", text: "Easy." });
+  await screen.findByText("Easy.");
+  expect(screen.queryByRole("figure")).toBeNull();
+});
+
 test("keeps answers and ratings after a reload, below the start page", async () => {
   const user = await askAndAnswer("LG G5 battery", "Easy.");
   vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
