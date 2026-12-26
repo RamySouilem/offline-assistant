@@ -3,7 +3,7 @@ export type Source = { title: string; url: string };
 export type AskEvent =
   | { type: "waiting" }
   | { type: "rephrasing" }
-  | { type: "searching"; query: string; passages: number }
+  | { type: "searching"; query: string; library: string; size: string }
   | { type: "sources"; sources: Source[] }
   | { type: "text"; text: string }
   | { type: "done"; cited: number[] }

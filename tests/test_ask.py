@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from test_index import FakeEmbedder
 
-from assistant import ask, index, search
+from assistant import ask, index, libraries, search
 from assistant.chunk import MAX_WORDS
 from assistant.embed import DIMENSIONS
 from assistant.search import Passage
@@ -92,7 +92,7 @@ def run(table, tmp_path, monkeypatch, capsys):
             def query(self, text):
                 return distance_vector
 
-        monkeypatch.setattr(ask, "Embedder", QueryEmbedder)
+        monkeypatch.setattr(libraries, "Embedder", QueryEmbedder)
         monkeypatch.setattr(ask, "rewrite", lambda question, url: question)
         monkeypatch.setattr(ask.ollama, "chat", answer)
         arguments = ["ask", "Acme laptop", "--data", str(tmp_path), "--library", "test"]

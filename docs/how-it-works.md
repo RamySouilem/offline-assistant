@@ -2,13 +2,28 @@
 
 The details behind the [README](../README.md): what I measured, and why things are the way they are.
 
-## Finding the pages
+## Choosing the library
+
+[A few example questions](../src/assistant/route.py) of each kind are turned into vectors when the server starts. A new question goes to the kind it is closer to. This takes milliseconds, where asking the language model would take seconds, and it chose the expected library for 159 of 164 test questions. When the first library has nothing close to the question, Dot tries the other one.
+
+## Finding the pages in iFixit
 
 1. A small language model in [Ollama](https://ollama.com) [rewrites the question](../src/assistant/rewrite.py) as a short English query. "Mon Xperia XZ1 Compact ne vibre plus" becomes "Xperia XZ1 Compact vibration issue". If Ollama isn't running, the question is used as it is.
 2. A keyword search and a vector search run on that query, and a second vector search on the original question.
 3. [Reciprocal rank fusion](../src/assistant/fusion.py) merges the three rankings.
 
 The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
+
+## Finding the articles in Wikipedia
+
+The Wikipedia file from Kiwix is over 120 GB, and turning it into vectors would take weeks. It does come with its own keyword index, which [encyclopedia.py](../src/assistant/encyclopedia.py) uses to propose articles:
+
+1. The language model rewrites the question as a short English query, with other examples than for repairs.
+2. Dot looks for article titles inside the query. Wikipedia's redirects help here: "axolotls" and "Chernobyl accident" both lead to the right article. So do the names of sections.
+3. The built-in search adds up to six articles that contain every word. If there are too few, the last words are dropped.
+4. Those articles are split into passages. The 24 that share the most words with the query are compared with the question by the embedding model.
+
+An English question goes through steps 2 and 3 a second time in its own words, because the query can lose the point: "blue sky reason" finds less than "why is the sky blue".
 
 ## Measuring the search
 
@@ -29,6 +44,19 @@ These settings were chosen on the same questions. On the 36 "test" questions, th
 
 Ten questions have no answer in the library, to test later that the assistant says so.
 
+For Wikipedia, add the file. Here the right article has to be in the first three, because the model reads no more than that:
+
+```
+python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wikipedia FILE
+```
+
+| English Wikipedia file | Tune | Test |
+|---|---|---|
+| About 50,000 articles (`top_nopic`) | 28 of 30 | 26 of 30 |
+| About a million articles (`top1m_nopic`) | 28 of 30 | 26 of 30 |
+
+I also tried turning the introductions of the 50,000 most important articles into vectors, to propose more articles. In the larger file that only raised the total from 54 to 56 of the 60 questions, and doing it for every article would keep this CPU busy for about three days. Most of the misses come from a wrong query or from a similar title winning, which it doesn't fix.
+
 ## Learning from real questions
 
 I made those test questions up, and real ones are messier. So every answer has 👍 and 👎 buttons. A rating is added to `ratings.jsonl` in the data folder (or the file given with `--ratings`), together with the question, the search query, the answer and its sources. Answers nobody rates aren't saved.
@@ -44,7 +72,7 @@ The 👍 questions are ones Dot already gets right, so they mostly guard against
 
 ## Writing the answer
 
-The model gets passages from the three best pages and writes a few sentences, citing the pages by number.
+The model gets passages from up to three pages and writes a few sentences, citing the pages by number. Wikipedia answers have their own instructions: start with the answer itself, and don't add anything from memory.
 
 - **It doesn't retell repair steps.** It names the guide, the tools, the difficulty and the time, and links to the guide with its pictures. In tests, the 2B model mistranslated steps into French and Arabic, for example "rubber feet" as "gloves".
 - **It can say that it doesn't know.** If no passage is close to the question, the model isn't asked at all. Otherwise it's told to say when the pages don't answer.
@@ -56,7 +84,7 @@ The source links appear as soon as the search is done, and the answer is streame
 
 An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
 
-The server needs about 700 MB of memory, on top of the language model in Ollama. These settings keep it from growing after each question:
+The server needs about 700 MB of memory with both libraries, on top of the language model in Ollama. These settings keep it from growing after each question:
 
 ```
 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=1000000 MALLOC_MMAP_THRESHOLD_=1000000

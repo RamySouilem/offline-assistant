@@ -14,8 +14,8 @@ export type Entry = {
     | "done"
     | "stopped"
     | "failed";
-  /** What the question became for the search, and how many passages were searched. */
-  search?: { query: string; passages: number };
+  /** What the question became for the search, and what was searched ("iFixit", "332,301 passages"). */
+  search?: { query: string; library: string; size: string };
   sources: Source[];
   text: string;
   cited: number[];

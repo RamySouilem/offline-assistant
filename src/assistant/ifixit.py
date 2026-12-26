@@ -38,35 +38,35 @@ def parse_page(html: str | bytes) -> Page | None:
     else:
         return None
     sections = [section for section in sections if section.text]
-    return Page(_text(title), kind, sections) if sections else None
+    return Page(text(title), kind, sections) if sections else None
 
 
 def _guide_sections(tree: LexborHTMLParser) -> list[Section]:
-    introduction = _sentences(tree.css(".introduction-container [itemprop=description] > *"))
+    introduction = sentences(tree.css(".introduction-container [itemprop=description] > *"))
     for label, selector in (("Tools", ".item-list-tools"), ("Parts", ".item-list-parts")):
-        names = [_text(node) for node in tree.css(f"{selector} [itemprop=name]")]
+        names = [text(node) for node in tree.css(f"{selector} [itemprop=name]")]
         if names:
             introduction.append(f"{label}: {', '.join(names)}.")
     for item in tree.css(".details-item"):
         label, value = item.css_first(".item-title"), item.css_first(".item-value")
         # Difficulty and time answer real questions; the number of steps doesn't.
-        if not label or not value or _text(label) == "Steps" or _text(value) == "No estimate":
+        if not label or not value or text(label) == "Steps" or text(value) == "No estimate":
             continue
-        introduction.append(f"{_text(label)}: {_text(value)}.")
+        introduction.append(f"{text(label)}: {text(value)}.")
 
     # All steps form one section. A step is often a single short sentence, and
     # as a passage of its own it would be too little to search or answer from.
     steps = []
     for number, step in enumerate(tree.css("li.js-step"), 1):
-        lines = _sentences(step.css(".step-lines li > p"))
+        lines = sentences(step.css(".step-lines li > p"))
         if lines:
             steps.append(f"Step {number}: {' '.join(lines)}")
-    steps += _sentences(tree.css(".conclusionText > *"))
+    steps += sentences(tree.css(".conclusionText > *"))
     return [Section("Introduction", " ".join(introduction)), Section("Steps", " ".join(steps))]
 
 
 def _device_sections(tree: LexborHTMLParser) -> list[Section]:
-    summary = _sentences(tree.css(".banner-blurb [itemprop=description]"))
+    summary = sentences(tree.css(".banner-blurb [itemprop=description]"))
     return [Section("Summary", " ".join(summary)), *_wiki_sections(tree)]
 
 
@@ -75,9 +75,9 @@ def _wiki_sections(tree: LexborHTMLParser) -> Iterator[Section]:
     for node in tree.css_first("#wikiRenderedText").css("h2, h3, h4, p, li, tr"):
         if node.tag in ("h2", "h3", "h4"):
             yield Section(heading, " ".join(lines))
-            heading, lines = _text(node), []
+            heading, lines = text(node), []
         elif not _inside(node, ("li", "tr")) and not _is_link_entry(node):
-            lines += _sentences([node])
+            lines += sentences([node])
     yield Section(heading, " ".join(lines))
 
 
@@ -86,8 +86,8 @@ def _is_link_entry(node: LexborNode) -> bool:
     if node.tag != "li":
         return False
     links = node.css("a[href*=external_content]")
-    linked = sum(len(_text(link).split()) for link in links)
-    return bool(links) and len(_text(node).split()) - linked <= 3
+    linked = sum(len(text(link).split()) for link in links)
+    return bool(links) and len(text(node).split()) - linked <= 3
 
 
 def _inside(node: LexborNode, tags: tuple[str, ...]) -> bool:
@@ -99,13 +99,13 @@ def _inside(node: LexborNode, tags: tuple[str, ...]) -> bool:
     return False
 
 
-def _sentences(nodes: list[LexborNode]) -> list[str]:
+def sentences(nodes: list[LexborNode]) -> list[str]:
     """Text of each node, ending in punctuation so the splitter sees a sentence."""
-    texts = [_text(node) for node in nodes]
-    return [text if text[-1] in ".!?:" else f"{text}." for text in texts if text]
+    lines = [text(node) for node in nodes]
+    return [line if line[-1] in ".!?:" else f"{line}." for line in lines if line]
 
 
-def _text(node: LexborNode) -> str:
+def text(node: LexborNode) -> str:
     """The node's text, with a space where the page starts a new line or cell."""
     parts = []
     for child in node.traverse(include_text=True):
