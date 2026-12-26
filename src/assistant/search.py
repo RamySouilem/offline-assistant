@@ -12,7 +12,7 @@ import sys
 import textwrap
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,10 +20,11 @@ import lancedb
 import numpy as np
 from lancedb.query import MultiMatchQuery
 
+from assistant import ollama
 from assistant.embed import Embedder
 from assistant.fusion import reciprocal_rank_fusion
 from assistant.index import KEYWORD_COLUMNS
-from assistant.rewrite import OLLAMA, rewrite
+from assistant.rewrite import rewrite
 
 LIBRARY = "ifixit_en_all_2025-12"
 KIWIX = "http://debian:8090"
@@ -41,6 +42,8 @@ class Passage:
     heading: str
     text: str
     number: int
+    # From the vector search: 0 is the same meaning. Not part of what the passage is.
+    distance: float | None = field(default=None, compare=False)
 
     def url(self, kiwix: str, library: str) -> str:
         # Paths contain "+", which Kiwix expects as %2B.
@@ -56,7 +59,11 @@ def keyword_search(table: lancedb.table.Table, question: str, limit: int) -> lis
 def vector_search(table: lancedb.table.Table, vector: np.ndarray, limit: int) -> list[Passage]:
     """Compares the question with every passage. For iFixit that takes under a second."""
     search = table.search(vector).distance_type("dot").select([*COLUMNS, "_distance"])
-    return _passages(search.limit(limit).to_list())
+    rows = search.limit(limit).to_list()
+    return [
+        replace(passage, distance=row["_distance"])
+        for passage, row in zip(_passages(rows), rows, strict=True)
+    ]
 
 
 def merge(rankings: Sequence[Sequence[Passage]], limit: int) -> list[Passage]:
@@ -104,7 +111,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
     parser.add_argument("--library", default=LIBRARY)
     parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
-    parser.add_argument("--ollama", default=OLLAMA)
+    parser.add_argument("--ollama", default=ollama.URL)
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--threads", type=int, default=2, help="CPU threads")
     args = parser.parse_args()
