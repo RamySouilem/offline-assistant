@@ -30,24 +30,26 @@ class Embedder:
         )
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = threads
+        # Otherwise it keeps the memory of the largest batch it has seen.
+        options.enable_cpu_mem_arena = False
         self._session = onnxruntime.InferenceSession(
             model, options, providers=["CPUExecutionProvider"]
         )
         self._inputs = {node.name for node in self._session.get_inputs()}
 
-    def passages(self, texts: Sequence[str]) -> np.ndarray:
+    def passages(self, texts: Sequence[str], batch: int = BATCH) -> np.ndarray:
         # The model was trained with these prefixes and is worse without them.
-        return self._embed([f"passage: {text}" for text in texts])
+        return self._embed([f"passage: {text}" for text in texts], batch)
 
     def query(self, text: str) -> np.ndarray:
         return self._embed([f"query: {text}"])[0]
 
-    def _embed(self, texts: list[str]) -> np.ndarray:
+    def _embed(self, texts: list[str], batch_size: int = BATCH) -> np.ndarray:
         vectors = np.empty((len(texts), DIMENSIONS), np.float32)
         # Similar lengths together: every text is padded to the longest in its batch.
         order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
-        for start in range(0, len(order), BATCH):
-            batch = order[start : start + BATCH]
+        for start in range(0, len(order), batch_size):
+            batch = order[start : start + batch_size]
             encoded = self._tokenizer.encode_batch([texts[i] for i in batch])
             mask = np.array([e.attention_mask for e in encoded], np.int64)
             inputs = {

@@ -1,6 +1,7 @@
 """Measure how often the search finds the right page.
 
     python -m assistant.evaluate questions/ifixit.jsonl --data /mnt/data/rag
+    python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wikipedia FILE
 
 Each line of the file is a question with the paths of the pages that answer it.
 Tune the search on the "tune" questions only. The "test" questions are for
@@ -9,13 +10,16 @@ checking the final choice, so they must not influence it.
 
 import argparse
 import json
+import time
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from assistant import ollama
+from assistant.ask import SOURCES
 from assistant.embed import Embedder
+from assistant.encyclopedia import Encyclopedia
 from assistant.rewrite import rewrite
 from assistant.search import CANDIDATES, LIBRARY, Passage, all_searches, merge, open_library
 
@@ -54,11 +58,37 @@ def summary(places: Sequence[int | None]) -> str:
     return f"top {TOP}: {found}/{len(places)}  first: {first}/{len(places)}  MRR: {mrr:.2f}"
 
 
+def measure_wikipedia(library: Encyclopedia, questions: Sequence[Question]) -> None:
+    """Only the first three articles are read for an answer, so those are what counts."""
+    places = []
+    seconds = 0.0
+    for question in questions:
+        query = library.rephrase(question.text)
+        start = time.perf_counter()
+        articles = [passages[0] for passages in library.search(question.text, query)]
+        seconds += time.perf_counter() - start
+        places.append(place(articles[:SOURCES], question.paths))
+        if places[-1] is None:
+            print(f"Missed: {question.text}\n  searched for: {query}")
+            print(f"  got: {', '.join(article.path for article in articles[:SOURCES])}")
+    print()
+    for language in ["all", *sorted({q.language for q in questions})]:
+        ranks = [
+            rank
+            for rank, question in zip(places, questions, strict=True)
+            if language in ("all", question.language)
+        ]
+        found, first = sum(rank is not None for rank in ranks), ranks.count(1)
+        print(f"{language:4} top {SOURCES}: {found}/{len(ranks)}  first: {first}/{len(ranks)}")
+    print(f"\n{seconds / len(questions):.1f} s per search, without rewriting the question")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Measure the search on a set of questions.")
     parser.add_argument("questions", type=Path)
     parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
     parser.add_argument("--library", default=LIBRARY)
+    parser.add_argument("--wikipedia", type=Path, help="search this ZIM file instead")
     parser.add_argument("--ollama", default=ollama.URL)
     parser.add_argument("--split", choices=["tune", "test"], default="tune")
     parser.add_argument("--threads", type=int, default=2, help="CPU threads")
@@ -68,8 +98,11 @@ def main() -> None:
     questions = [q for q in read_questions(args.questions, args.split) if q.paths]
     if not questions:
         parser.error(f"no {args.split} questions in {args.questions}")
-    table = open_library(args.data, args.library)
     embedder = Embedder(args.data / "models", args.threads)
+    if args.wikipedia:
+        measure_wikipedia(Encyclopedia(args.wikipedia, embedder, args.ollama), questions)
+        return
+    table = open_library(args.data, args.library)
 
     places: dict[str, list[int | None]] = defaultdict(list)
     for question in questions:
