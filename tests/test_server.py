@@ -38,8 +38,15 @@ class Libraries:
     def __init__(self, *libraries):
         self.libraries = libraries
 
+        self.loaded, self.error = 0, None
+
     def for_question(self, question):
         return self.libraries
+
+    def warm_up(self):
+        self.loaded += 1
+        if self.error:
+            raise self.error
 
 
 @pytest.fixture
@@ -70,7 +77,13 @@ def test_streams_the_sources_before_the_answer(ask):
         },
         {
             "type": "sources",
-            "sources": [{"title": "Fan", "url": "http://kiwix/content/ifixit/Guide/A%2BB/1"}],
+            "sources": [
+                {
+                    "title": "Fan",
+                    "url": "http://kiwix/content/ifixit/Guide/A%2BB/1",
+                    "passages": ["text"],
+                }
+            ],
         },
         {"type": "text", "text": "Replace "},
         {"type": "text", "text": "it [1]."},
@@ -98,6 +111,16 @@ def test_tries_the_second_library_when_the_first_finds_nothing(assistant):
     [found] = [event["sources"] for event in events if event["type"] == "sources"]
     assert found[0]["url"].startswith("http://kiwix/content/wikipedia/")
     assert events[-1]["type"] == "done"
+
+
+def test_loads_the_model_when_the_page_opens(assistant, capsys):
+    libraries = Libraries(assistant)
+    client = TestClient(create_app(libraries, "http://kiwix"))
+    assert client.post("/api/warm-up").status_code == 202
+    libraries.error = ConnectionRefusedError("connection refused")
+    assert client.post("/api/warm-up").status_code == 202
+    assert libraries.loaded == 2
+    assert "connection refused" in capsys.readouterr().err
 
 
 def test_reports_that_ollama_is_down_and_takes_the_next_question(ask, assistant):

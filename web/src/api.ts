@@ -1,4 +1,5 @@
-export type Source = { title: string; url: string };
+/** `passages` is the text that Dot found on the page. */
+export type Source = { title: string; url: string; passages?: string[] };
 
 export type AskEvent =
   | { type: "waiting" }
@@ -37,6 +38,12 @@ export async function* ask(question: string, signal: AbortSignal): AsyncGenerato
   }
 }
 
+/** Asks the server to load the language model, so that the first answer comes faster. */
+export function warmUp(): void {
+  // If this fails, the first answer only takes longer.
+  fetch("/api/warm-up", { method: "POST" }).catch(() => {});
+}
+
 export type Rating = "good" | "bad";
 
 export type RatedAnswer = {
@@ -52,7 +59,11 @@ export async function rate(id: string, rating: Rating | null, answer: RatedAnswe
   const response = await fetch(`/api/ratings/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ rating, ...answer }),
+    body: JSON.stringify({
+      rating,
+      ...answer,
+      sources: answer.sources.map(({ title, url }) => ({ title, url })),
+    }),
   });
   if (!response.ok) throw new Error(`The server answered with status ${response.status}.`);
 }

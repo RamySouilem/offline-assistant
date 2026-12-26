@@ -8,9 +8,14 @@ const BUTTONS = [
 ] as const;
 
 /** Thumbs up and down. Pressing the same one again takes the rating back. */
-export function RatingButtons({ entry }: { entry: Entry }) {
-  const [id] = useState(randomId);
-  const [rating, setRating] = useState<Rating | null>(null);
+export function RatingButtons({
+  entry,
+  onRate,
+}: {
+  entry: Entry;
+  onRate: (rating: Rating | null) => void;
+}) {
+  const { rating } = entry;
   const [message, setMessage] = useState("");
   const saving = useRef(false);
 
@@ -18,10 +23,10 @@ export function RatingButtons({ entry }: { entry: Entry }) {
     if (saving.current) return; // two requests could arrive in the wrong order
     saving.current = true;
     const next = rating === value ? null : value;
-    setRating(next);
+    onRate(next);
     setMessage("");
     try {
-      await rate(id, next, {
+      await rate(entry.ratingId, next, {
         question: entry.question,
         query: entry.search?.query ?? "",
         answer: entry.text,
@@ -30,7 +35,7 @@ export function RatingButtons({ entry }: { entry: Entry }) {
       });
       setMessage(next ? "Saved with the question and answer, to test Dot with." : "Rating removed.");
     } catch {
-      setRating(rating);
+      onRate(rating);
       setMessage("The rating couldn't be saved. Try again.");
     } finally {
       saving.current = false;
@@ -57,10 +62,4 @@ export function RatingButtons({ entry }: { entry: Entry }) {
       <span role="status">{message}</span>
     </div>
   );
-}
-
-/** crypto.randomUUID only exists on https pages, and Dot is served over http. */
-function randomId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }

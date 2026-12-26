@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { Source } from "./api";
+import type { Rating, Source } from "./api";
 import { Balloon } from "./Balloon";
 import { type Entry, isFinished } from "./entry";
 import { RatingButtons } from "./RatingButtons";
@@ -20,9 +20,10 @@ type Props = {
   onToggle: () => void;
   onStop: () => void;
   onAskAgain: () => void;
+  onRate: (rating: Rating | null) => void;
 };
 
-export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
+export function Answer({ entry, onToggle, onStop, onAskAgain, onRate }: Props) {
   const sheet = useRef<HTMLElement>(null);
   const [pointed, setPointed] = useState<number | null>(null);
   const [leader, setLeader] = useState("");
@@ -86,10 +87,13 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
                     className={pointed === index + 1 ? "pointed" : undefined}
                   >
                     <Balloon number={index + 1} filled={used} />
-                    <a href={source.url} target="_blank" rel="noreferrer">
-                      {source.title}
-                    </a>
-                    {used && <span className="visually-hidden"> (used in the answer)</span>}
+                    <div>
+                      <a href={source.url} target="_blank" rel="noreferrer">
+                        {source.title}
+                      </a>
+                      {used && <span className="visually-hidden"> (used in the answer)</span>}
+                      {source.passages && <Passages texts={source.passages} />}
+                    </div>
                   </li>
                 );
               })}
@@ -101,6 +105,9 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
       )}
       <footer hidden={!entry.open}>
         {working && <Steps current={STEP[entry.state] ?? -1} />}
+        {entry.earlier ? (
+          <p>Answered {when(entry.answeredAt)}</p>
+        ) : (
         <LatticeLoader
           status={working ? "working" : entry.state === "done" ? "done" : "error"}
           label={progress(entry)}
@@ -113,6 +120,7 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
           doneColor="var(--ink)"
           errorColor={entry.state === "failed" ? "var(--danger)" : "var(--ink)"}
         />
+        )}
         {working && (
           <button type="button" className="secondary" onClick={onStop}>
             Stop
@@ -121,7 +129,16 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
         {entry.state === "done" && !notFound && (
           <p>Answers can contain mistakes. Check the sources.</p>
         )}
-        {entry.state === "done" && <RatingButtons entry={entry} />}
+        {entry.state === "done" && (
+          <>
+            <RatingButtons entry={entry} onRate={onRate} />
+            {entry.earlier && (
+              <button type="button" className="secondary" onClick={onAskAgain}>
+                Ask again
+              </button>
+            )}
+          </>
+        )}
       </footer>
       {leader && (
         <svg className="leader-line" aria-hidden="true">
@@ -130,6 +147,25 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
       )}
     </article>
   );
+}
+
+/** The text found on a page, to check the answer without leaving. Both libraries are in English. */
+function Passages({ texts }: { texts: string[] }) {
+  return (
+    <details>
+      <summary>{texts.length === 1 ? "Passage" : "Passages"}</summary>
+      <div lang="en" dir="ltr" tabIndex={0}>
+        {texts.map((text, index) => (
+          <p key={index}>{text}</p>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function when(time?: number): string {
+  if (!time) return "earlier";
+  return `on ${new Date(time).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`;
 }
 
 /** What the server is doing right now, from the events it sends. */
