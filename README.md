@@ -52,6 +52,18 @@ If Ollama isn't running, it searches with the question as it is.
 
 The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
 
+## Asking a question
+
+```
+python -m assistant.ask "how do I replace the battery of an LG G5" --data /mnt/data/rag
+```
+
+The model gets passages from the three best pages and writes a few sentences, citing the pages by number. The links to those pages follow the answer.
+
+- **It doesn't retell repair steps.** It names the guide, the tools, the difficulty and the time, and links to the guide with its pictures. In tests, the 2B model mistranslated steps into French and Arabic, for example "rubber feet" as "gloves".
+- **It can say that it doesn't know.** If no passage is close to the question, the model isn't asked at all. Otherwise it's told to say when the pages don't answer.
+- **It can still be wrong.** Check the linked page before a repair.
+
 ## Measuring the search
 
 ```

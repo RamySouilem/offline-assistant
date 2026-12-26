@@ -14,8 +14,9 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from assistant import ollama
 from assistant.embed import Embedder
-from assistant.rewrite import OLLAMA, rewrite
+from assistant.rewrite import rewrite
 from assistant.search import CANDIDATES, LIBRARY, Passage, all_searches, merge, open_library
 
 # The answer step can only give the model a few passages, so lower places don't help.
@@ -58,7 +59,7 @@ def main() -> None:
     parser.add_argument("questions", type=Path)
     parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
     parser.add_argument("--library", default=LIBRARY)
-    parser.add_argument("--ollama", default=OLLAMA)
+    parser.add_argument("--ollama", default=ollama.URL)
     parser.add_argument("--split", choices=["tune", "test"], default="tune")
     parser.add_argument("--threads", type=int, default=2, help="CPU threads")
     args = parser.parse_args()

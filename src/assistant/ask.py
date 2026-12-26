@@ -1,0 +1,134 @@
+"""Answer a question from the library, with links to the pages used.
+
+python -m assistant.ask "how do I replace the battery of an LG G5" --data /mnt/data/rag
+"""
+
+import argparse
+import re
+import sys
+import time
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import lancedb
+
+from assistant import ollama
+from assistant.embed import Embedder
+from assistant.rewrite import rewrite
+from assistant.search import COLUMNS, KIWIX, LIBRARY, Passage, all_searches, merge, open_library
+
+# The model reads about 45 tokens a second on the server: this is up to 20 seconds.
+SOURCES = 3
+FIRST_PAGE_PASSAGES = 3
+MAX_TOKENS = 250
+# When even the closest passage is farther away than this, the question isn't about the
+# library and the model isn't asked. On the "tune" questions, all those with an answer
+# were under 0.13 and three of the five without one were over 0.16. The model has to
+# recognise the ones in between.
+MAX_DISTANCE = 0.155
+
+NOT_FOUND = "I couldn't find anything about this in the library."
+
+PROMPT = """\
+You answer questions using only the numbered sources from a repair library.
+
+- Write 2 to 4 short sentences of plain text, in the language of the question.
+- Put the number of the source after each fact, like [1].
+- Use only what the sources say. Keep part names, tools and model numbers in English.
+- For a repair, don't retell the steps. Say which guide fits, the tools, the difficulty, \
+the time and any warning. The reader will follow the guide itself, which has pictures.
+- If the sources are about another device than the one in the question, say so first.
+- If the sources don't answer the question, say only that the library doesn't answer it."""
+
+
+@dataclass(frozen=True)
+class Source:
+    """A page, with the passages of it that the model gets to read."""
+
+    page: Passage
+    texts: list[str]
+
+
+def has_match(rankings: Mapping[str, Sequence[Passage]]) -> bool:
+    closest = [passages[0].distance for passages in rankings.values() if passages]
+    return any(distance is not None and distance <= MAX_DISTANCE for distance in closest)
+
+
+def gather(table: lancedb.table.Table, pages: Sequence[Passage]) -> list[Source]:
+    """The best passage of each page. The first page also gets its opening passages.
+
+    A question usually matches a guide's introduction, but the answer is in its steps.
+    """
+    sources = [Source(page, [page.text]) for page in pages[:SOURCES]]
+    if sources:
+        first = sources[0].page
+        opening = [p for p in _opening(table, first.path) if p != first]
+        chosen = sorted([first, *opening[: FIRST_PAGE_PASSAGES - 1]], key=lambda p: p.number)
+        sources[0] = Source(first, [p.text for p in chosen])
+    return sources
+
+
+def _opening(table: lancedb.table.Table, path: str) -> list[Passage]:
+    quoted = path.replace("'", "''")
+    where = f"path = '{quoted}' AND number < {FIRST_PAGE_PASSAGES}"
+    rows = table.search().where(where).select(COLUMNS).limit(FIRST_PAGE_PASSAGES).to_list()
+    return sorted((Passage(**row) for row in rows), key=lambda passage: passage.number)
+
+
+def user_message(question: str, sources: Sequence[Source]) -> str:
+    blocks = [
+        f"[{number}] {source.page.title}\n" + "\n".join(source.texts)
+        for number, source in enumerate(sources, 1)
+    ]
+    return "\n\n".join([*blocks, f"Question: {question}"])
+
+
+def write_answer(question: str, sources: Sequence[Source], url: str) -> Iterator[str]:
+    return ollama.chat(PROMPT, user_message(question, sources), MAX_TOKENS, url)
+
+
+def cited(answer: str) -> set[int]:
+    """Source numbers in the answer: [1], [2, 3] or [1][2]."""
+    groups = re.findall(r"\[([\d,\s]+)\]", answer)
+    return {int(number) for group in groups for number in re.findall(r"\d+", group)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Answer a question from a library.")
+    parser.add_argument("question")
+    parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
+    parser.add_argument("--library", default=LIBRARY)
+    parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
+    parser.add_argument("--ollama", default=ollama.URL)
+    parser.add_argument("--threads", type=int, default=2, help="CPU threads")
+    args = parser.parse_args()
+
+    table = open_library(args.data, args.library)
+    embedder = Embedder(args.data / "models", args.threads)
+    start = time.perf_counter()
+    try:
+        query = rewrite(args.question, args.ollama)
+        rankings = all_searches(table, embedder, args.question, query)
+        if not has_match(rankings):
+            print(NOT_FOUND)
+            return
+        sources = gather(table, merge(list(rankings.values()), SOURCES))
+        answer, first_word = "", 0.0
+        for part in write_answer(args.question, sources, args.ollama):
+            first_word = first_word or time.perf_counter() - start
+            answer += part
+            print(part, end="", flush=True)
+    except OSError as error:
+        sys.exit(f"The language model isn't available: {error}")
+
+    print("\n\nSources (* = used in the answer):")
+    used = cited(answer)
+    for number, source in enumerate(sources, 1):
+        print(f"{'*' if number in used else ' '} [{number}] {source.page.title}")
+        print(f"      {source.page.url(args.kiwix, args.library)}")
+    print(f"\nFirst word after {first_word:.0f} s, done after {time.perf_counter() - start:.0f} s")
+
+
+if __name__ == "__main__":
+    main()

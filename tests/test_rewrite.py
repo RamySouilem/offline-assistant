@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from assistant import rewrite
+from assistant import ollama, rewrite
 
 
 @pytest.fixture
@@ -14,9 +14,11 @@ def model(monkeypatch):
     def install(answer):
         def urlopen(request, timeout):
             sent.update(json.loads(request.data), url=request.full_url)
-            return io.BytesIO(json.dumps({"message": {"content": answer}}).encode())
+            half = len(answer) // 2  # Ollama sends the answer in pieces, one per line
+            parts = [{"message": {"content": text}} for text in (answer[:half], answer[half:])]
+            return io.BytesIO("\n".join(json.dumps(part) for part in parts).encode())
 
-        monkeypatch.setattr(rewrite.urllib.request, "urlopen", urlopen)
+        monkeypatch.setattr(ollama.urllib.request, "urlopen", urlopen)
         return sent
 
     return install
@@ -38,3 +40,24 @@ def test_keeps_only_what_follows_the_last_arrow(model):
 def test_an_empty_answer_falls_back_to_the_question(model):
     model(" ")
     assert rewrite.rewrite("my fan is loud") == "my fan is loud"
+
+
+def test_an_error_halfway_is_raised(monkeypatch):
+    lines = b'{"message": {"content": "Laptop"}}\n{"error": "out of memory"}\n'
+    monkeypatch.setattr(ollama.urllib.request, "urlopen", lambda *_, **__: io.BytesIO(lines))
+    with pytest.raises(OSError, match="out of memory"):
+        rewrite.rewrite("my fan is loud")
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "query"),
+    [
+        ("galaxy s2 won't charge", "Samsung Galaxy S20 port", "Samsung Galaxy S20 port s2"),
+        ("Quel tournevis pour le Dell Vostro 3750 ?", "flat head", "flat head Dell Vostro 3750"),
+        ("Mon Casio F-91W est lent", "casio f-91w slow", "casio f-91w slow"),
+        ("How do I open it", "opening", "opening"),
+    ],
+)
+def test_names_the_model_dropped_are_added_back(model, question, answer, query):
+    model(answer)
+    assert rewrite.rewrite(question) == query

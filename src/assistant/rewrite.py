@@ -5,13 +5,11 @@ words with it, and everyday wording ("trackpad", "won't charge") often differs
 from the words in a guide's title.
 """
 
-import json
-import urllib.request
+import re
 
-OLLAMA = "http://127.0.0.1:11434"
-MODEL = "qwen3.5:2b-q4_K_M"
+from assistant import ollama
+
 MAX_TOKENS = 40
-TIMEOUT = 90  # the first question also waits for the model to load
 
 # A small model copies the examples more than it follows the rules. None of their
 # devices is in the test questions.
@@ -24,25 +22,26 @@ Mon iPhone 7 ne charge plus => iPhone 7 charging port replacement
 my surface pro 4 trackpad is dead => Surface Pro 4 touchpad replacement
 people can't hear me on my pixel 5 => Pixel 5 microphone replacement
 شاشة هاتف هواوي P30 مكسورة => Huawei P30 screen replacement
-Qu'est-ce que la Canon AE-1 ? => Canon AE-1"""
+Qu'est-ce que la Canon AE-1 ? => Canon AE-1
+Quelle pile pour une montre Casio F-91W ? => Casio F-91W battery type
+ما هي سعة ثلاجة سامسونج RT38؟ => Samsung RT38 capacity"""
 
 
-def rewrite(question: str, ollama: str = OLLAMA, model: str = MODEL) -> str:
+def rewrite(question: str, url: str = ollama.URL) -> str:
     """Raises OSError when Ollama can't be reached or doesn't have the model."""
-    body = {
-        "model": model,
-        "stream": False,
-        "think": False,  # reasoning first would take minutes on this CPU
-        "options": {"temperature": 0, "num_predict": MAX_TOKENS},
-        "messages": [
-            {"role": "system", "content": PROMPT},
-            {"role": "user", "content": f"{question} =>"},
-        ],
-    }
-    request = urllib.request.Request(
-        f"{ollama}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        answer = json.load(response)["message"]["content"]
+    answer = "".join(ollama.chat(PROMPT, f"{question} =>", MAX_TOKENS, url))
     # It sometimes repeats the question and the arrow before its answer.
-    return " ".join(answer.split("=>")[-1].split()) or question
+    query = " ".join(answer.split("=>")[-1].split())
+    return _restore_names(question, query) if query else question
+
+
+def _restore_names(question: str, query: str) -> str:
+    """Add the names and model numbers that the model dropped or changed ("S2" to "S20")."""
+    words = re.findall(r"[^\W_]+(?:-[^\W_]+)*", question)
+    names = [
+        word
+        for position, word in enumerate(words)
+        if re.search(r"\d", word) or (position > 0 and len(word) > 1 and word[0].isupper())
+    ]
+    kept = {word.lower() for word in re.findall(r"[^\W_]+(?:-[^\W_]+)*", query)}
+    return " ".join([query, *(name for name in names if name.lower() not in kept)])
