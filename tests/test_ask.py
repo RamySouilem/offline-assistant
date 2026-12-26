@@ -49,6 +49,11 @@ def test_the_message_numbers_the_sources_and_ends_with_the_question():
     )
 
 
+def test_the_instructions_name_the_language_of_the_question():
+    assert "plain text, in French." in ask.instructions("batterie Nokia 6")
+    assert "in the language of the question." in ask.instructions("LG G5")
+
+
 def test_the_longest_message_fits_the_context_of_the_model():
     # Ollama drops the start of longer prompts without a warning. 4096 tokens are set
     # on the server, and Arabic questions and English text take up to 3 per word.
