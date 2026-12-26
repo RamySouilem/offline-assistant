@@ -84,14 +84,28 @@ def user_message(question: str, sources: Sequence[Source]) -> str:
     return "\n\n".join([*blocks, f"Question: {question}"])
 
 
-def write_answer(question: str, sources: Sequence[Source], url: str) -> Iterator[str]:
-    return ollama.chat(PROMPT, user_message(question, sources), MAX_TOKENS, url)
-
-
 def cited(answer: str) -> set[int]:
     """Source numbers in the answer: [1], [2, 3] or [1][2]."""
     groups = re.findall(r"\[([\d,\s]+)\]", answer)
     return {int(number) for group in groups for number in re.findall(r"\d+", group)}
+
+
+class Assistant:
+    """Answers questions. Keeps the search model in memory between them."""
+
+    def __init__(self, table: lancedb.table.Table, embedder: Embedder, url: str = ollama.URL):
+        self._table, self._embedder, self._url = table, embedder, url
+
+    def find(self, question: str) -> list[Source]:
+        """The pages to answer from. Empty when nothing is close to the question."""
+        query = rewrite(question, self._url)
+        rankings = all_searches(self._table, self._embedder, question, query)
+        if not has_match(rankings):
+            return []
+        return gather(self._table, merge(list(rankings.values()), SOURCES))
+
+    def answer(self, question: str, sources: Sequence[Source]) -> Iterator[str]:
+        return ollama.chat(PROMPT, user_message(question, sources), MAX_TOKENS, self._url)
 
 
 def main() -> None:
@@ -106,16 +120,15 @@ def main() -> None:
 
     table = open_library(args.data, args.library)
     embedder = Embedder(args.data / "models", args.threads)
+    assistant = Assistant(table, embedder, args.ollama)
     start = time.perf_counter()
     try:
-        query = rewrite(args.question, args.ollama)
-        rankings = all_searches(table, embedder, args.question, query)
-        if not has_match(rankings):
+        sources = assistant.find(args.question)
+        if not sources:
             print(NOT_FOUND)
             return
-        sources = gather(table, merge(list(rankings.values()), SOURCES))
         answer, first_word = "", 0.0
-        for part in write_answer(args.question, sources, args.ollama):
+        for part in assistant.answer(args.question, sources):
             first_word = first_word or time.perf_counter() - start
             answer += part
             print(part, end="", flush=True)

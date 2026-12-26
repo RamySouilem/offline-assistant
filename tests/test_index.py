@@ -3,6 +3,7 @@ import pytest
 
 from assistant import index
 from assistant.embed import DIMENSIONS
+from assistant.search import vector_search
 
 
 class FakeEmbedder:
@@ -54,6 +55,25 @@ def test_running_again_when_finished_adds_nothing(archive, tmp_path):
     for _ in range(2):
         index.build(archive, index.open_table(tmp_path, "test"), FakeEmbedder())
     assert rows(index.open_table(tmp_path, "test")) == EVERYTHING
+
+
+def test_the_vector_index_finds_the_same_passages(tmp_path, monkeypatch):
+    table = index.open_table(tmp_path, "test")
+    vectors = np.random.default_rng(0).normal(size=(500, DIMENSIONS)).astype(np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True)
+    row = {"entry_id": 0, "title": "", "heading": "", "text": "", "number": 0}
+    table.add([{**row, "vector": v, "path": str(i)} for i, v in enumerate(vectors)])
+
+    before = vector_search(table, vectors[7], 10)
+    index._index_vectors(table)
+    assert "vector" not in index.indexed_columns(table)  # too small to need one
+    monkeypatch.setattr(index, "VECTOR_INDEX_ROWS", 500)
+    index._index_vectors(table)
+    assert "vector" in index.indexed_columns(table)
+    after = vector_search(table, vectors[7], 10)
+    assert after[0].path == "7"
+    assert after == before
+    assert after[0].distance == pytest.approx(0, abs=1e-5)
 
 
 def test_member_profiles_are_not_read(archive):

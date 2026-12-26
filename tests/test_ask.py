@@ -73,7 +73,7 @@ def run(table, tmp_path, monkeypatch, capsys):
 
         monkeypatch.setattr(ask, "Embedder", QueryEmbedder)
         monkeypatch.setattr(ask, "rewrite", lambda question, url: question)
-        monkeypatch.setattr(ask, "write_answer", answer)
+        monkeypatch.setattr(ask.ollama, "chat", answer)
         arguments = ["ask", "Acme laptop", "--data", str(tmp_path), "--library", "test"]
         monkeypatch.setattr(sys, "argv", arguments)
         ask.main()
