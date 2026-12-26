@@ -69,7 +69,7 @@ The server needs about 700 MB of memory, on top of the language model in Ollama.
 MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=1000000 MALLOC_MMAP_THRESHOLD_=1000000
 ```
 
-The page is called Dalil (دليل), Arabic for both "guide" and "evidence". It looks like a service manual: the yellow numbered balloons that tie a drawing to its parts list are the citations, and yellow is used for nothing else. The fonts, Kufam and IBM Plex Sans Arabic, cover English, French and Arabic, and are part of the build, so the page works without internet. The progress indicator is [LatticeLoader](web/src/react-bits/LatticeLoader.tsx) from [React Bits](https://reactbits.dev), under [its own licence](web/src/react-bits/LICENSE.md).
+The page is called Dogear, after the folded corner that marks a page to come back to. It looks like a service manual: the yellow numbered balloons that tie a drawing to its parts list are the citations, and yellow is used for nothing else. The fonts, Kufam and IBM Plex Sans Arabic, cover English, French and Arabic, and are part of the build, so the page works without internet. The progress indicator is [LatticeLoader](web/src/react-bits/LatticeLoader.tsx) from [React Bits](https://reactbits.dev), under [its own licence](web/src/react-bits/LICENSE.md).
 
 To work on the page, run the server and `npm --prefix web run dev`.
 

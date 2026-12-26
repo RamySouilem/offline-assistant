@@ -72,9 +72,6 @@ export function App() {
     <>
       <header>
         <Logo />
-        <span className="arabic-name" lang="ar" dir="rtl">
-          دليل
-        </span>
         <p>Repair answers from iFixit, offline</p>
       </header>
       <main className={asked ? "asked" : "start"}>

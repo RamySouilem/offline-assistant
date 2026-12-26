@@ -44,15 +44,11 @@ header {
 
 .logo {
   display: block;
-  height: 2.4rem;
+  height: 2.7rem;
 }
 
 .logo-balloon {
   fill: var(--balloon);
-}
-
-.arabic-name {
-  font: 600 1.35rem/1.4 var(--display);
 }
 
 header p {
