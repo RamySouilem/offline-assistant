@@ -19,7 +19,7 @@ The keyword search runs on the passages rather than through Kiwix's own search. 
 The Wikipedia file from Kiwix is over 120 GB, and turning it into vectors would take weeks. It does come with its own keyword index, which [encyclopedia.py](../src/assistant/encyclopedia.py) uses to propose articles:
 
 1. The language model rewrites the question as a short English query, with other examples than for repairs.
-2. Dot looks for article titles inside the query. Wikipedia's redirects help here: "axolotls" and "Chernobyl accident" both lead to the right article.
+2. Dot looks for article titles inside the query. Wikipedia's redirects help here: "axolotls" and "Chernobyl accident" both lead to the right article. So do the names of sections.
 3. The built-in search adds up to six articles that contain every word. If there are too few, the last words are dropped.
 4. Those articles are split into passages. The 24 that share the most words with the query are compared with the question by the embedding model.
 
@@ -50,7 +50,7 @@ For Wikipedia, add the file. Here the right article has to be in the first three
 python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wikipedia FILE
 ```
 
-In `wikipedia_en_top_nopic_2026-12`, which holds the most read articles, that was 28 of the 30 "tune" questions and 26 of the 30 "test" questions. The full file has millions more articles to confuse the search with, so expect a lower score there.
+In `wikipedia_en_top_nopic_2026-12`, which holds only the 50,000 or so most important articles, that was 28 of the 30 "tune" questions and 26 of the 30 "test" questions. The full file has millions more articles to confuse the search with, so expect a lower score there.
 
 ## Learning from real questions
 

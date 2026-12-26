@@ -6,11 +6,14 @@ proposes articles, together with the articles named in the query. Their passages
 are then compared with the question by the search model.
 """
 
+import html
 import math
 import re
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
+from posixpath import dirname, join, normpath
+from urllib.parse import unquote
 
 import numpy as np
 from libzim.reader import Archive, Entry
@@ -32,6 +35,8 @@ COMPARED = 24
 # 300 MB less memory.
 BATCH = 4
 LONGEST_NAME = 7  # words
+REDIRECT_BYTES = 2_000
+_REDIRECT = re.compile(r"""http-equiv="refresh".*?<a href="([^"#]+)""", re.S)
 MAX_QUERY = 40  # tokens
 # Farther away than this, no article is about the question. Most questions without an
 # answer do have a related article, so it's mainly up to the model to notice those.
@@ -85,7 +90,7 @@ class Encyclopedia:
         self._archive = Archive(file)
         self._embedder, self._url = embedder, url
         self.book = file.stem
-        self.size = f"{_pages(self._archive):,} pages"
+        self.size = f"{self._archive.filesize / 1e9:.0f} GB"
 
     def rephrase(self, question: str) -> str:
         """The question as a short English search query."""
@@ -145,9 +150,7 @@ class Encyclopedia:
         return chunk_page(page.title, page.sections) if page else []
 
     def _candidates(self, query: str) -> list[str]:
-        paths = dict.fromkeys([*self._named(query), *self._found(query)])
-        # Category pages only list other pages.
-        return [path for path in paths if not path.startswith("Category:")]
+        return list(dict.fromkeys([*self._named(query), *self._found(query)]))
 
     def _named(self, query: str) -> list[str]:
         """Articles whose title, or another name of them, is part of the query."""
@@ -172,26 +175,43 @@ class Encyclopedia:
             name = "_".join(variant)
             path = name[0].upper() + name[1:]
             if self._archive.has_entry_by_path(path):
-                entry = self._archive.get_entry_by_path(path)
-                return entry.get_redirect_entry() if entry.is_redirect else entry
+                return self._article(self._archive.get_entry_by_path(path))
         return None
 
-    def _found(self, query: str) -> Iterator[str]:
+    def _article(self, entry: Entry) -> Entry:
+        if entry.is_redirect:
+            entry = entry.get_redirect_entry()
+        item = entry.get_item()
+        # The name of a section is a tiny page that sends the browser to the article.
+        if item.size < REDIRECT_BYTES and (
+            target := _REDIRECT.search(bytes(item.content).decode(errors="replace"))
+        ):
+            link = unquote(html.unescape(target[1]))
+            path = normpath(join(dirname(entry.path), link))
+            if self._archive.has_entry_by_path(path):
+                return self._archive.get_entry_by_path(path)
+        return entry
+
+    def _found(self, query: str) -> list[str]:
         """The built-in search. Drops the last words until enough articles have all of them."""
         words = [w for w in re.findall(r"[\w'’.-]+", query) if w.lower() not in _SMALL_WORDS]
         while words:
             search = Searcher(self._archive).search(Query().set_query(" ".join(words)))
             if len(words) == 1 or search.get_estimated_matches() >= FOUND:
-                yield from (str(path) for path in search.get_results(0, FOUND))
-                return
+                return self._articles(map(str, search.get_results(0, FOUND * 5)))
             words.pop()
+        return []
 
-
-def _pages(archive: Archive) -> int:
-    """The number of pages. The archive's own article count includes every redirect."""
-    counter = archive.get_metadata("Counter").decode() if "Counter" in archive.metadata_keys else ""
-    counts = re.findall(r"text/html[^=]*=(\d+)", counter)
-    return sum(map(int, counts)) or archive.article_count
+    def _articles(self, results: Iterable[str]) -> list[str]:
+        """The first few articles among the results, each one once."""
+        paths: dict[str, None] = {}
+        for result in results:
+            # Category pages only list other pages.
+            if not result.startswith("Category:"):
+                paths[self._article(self._archive.get_entry_by_path(result)).path] = None
+            if len(paths) == FOUND:
+                break
+        return list(paths)
 
 
 def _words(text: str) -> list[str]:

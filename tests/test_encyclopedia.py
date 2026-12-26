@@ -40,6 +40,15 @@ def library(tmp_path):
         creator.add_item(article("Paris", "Paris is the capital of France.", "It has a tower."))
         creator.add_item(article("Bread", "Bread is baked from flour.", "Construction of ovens."))
         creator.add_redirection("La_dame_de_fer", "La dame de fer", "Eiffel_Tower", {})
+        # How these files store the name of a section.
+        creator.add_item(
+            Page(
+                "Eiffel's_tower_colour",
+                """<meta http-equiv="refresh" content="0;URL='./Eiffel_Tower#Part_2'" />
+                <a href="./Eiffel_Tower#Part_2">Eiffel's tower colour</a>""",
+            )
+        )
+        creator.add_item(article("Category:Towers", "Eiffel Tower"))
     return Encyclopedia(path, WordEmbedder())
 
 
@@ -50,6 +59,14 @@ def test_the_article_named_in_the_query_comes_first(library):
 
 def test_finds_articles_by_their_other_names(library):
     assert library._named("la dame de fer height") == ["Eiffel_Tower"]
+
+
+def test_the_name_of_a_section_leads_to_its_article(library):
+    assert library._named("eiffel's tower colour") == ["Eiffel_Tower"]
+
+
+def test_the_built_in_search_gives_each_article_once_and_no_categories(library):
+    assert library._found("eiffel tower") == ["Eiffel_Tower"]
 
 
 def test_drops_words_that_no_article_has(library):
