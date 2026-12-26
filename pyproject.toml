@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "offline-assistant"
 version = "0.1.0"
 description = "Question answering over an offline library, on a small home server"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.168,<0.169",

@@ -26,28 +26,34 @@ There's more in [how it works](docs/how-it-works.md), including how I chose the 
 
 ## Running it
 
-You need Python 3.12, Node, Ollama with `qwen3.5:2b-q4_K_M`, and the iFixit file from [Kiwix](https://kiwix.org).
+You need Python 3.12 or newer, Node, [Ollama](https://ollama.com), [kiwix-serve](https://github.com/kiwix/kiwix-tools) and the `ifixit_en_all` file from [Kiwix](https://download.kiwix.org/zim/ifixit/).
 
 ```
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 npm --prefix web ci && npm --prefix web run build
+ollama pull qwen3.5:2b-q4_K_M
 
-python -m assistant.index ~/kiwix/zim/ifixit_en_all_2025-12.zim --data /mnt/data/rag
-python -m assistant.server --data /mnt/data/rag --web web/dist
+mkdir -p ~/dot-data
+python -m assistant.index ifixit_en_all_2025-12.zim --data ~/dot-data
+
+kiwix-serve --port 8090 ifixit_en_all_2025-12.zim &
+python -m assistant.server --data ~/dot-data --web web/dist --kiwix http://localhost:8090
 ```
 
 Indexing took about 6.5 hours on my server. You can stop it at any time, and the same command carries on where it left off. After that, Dot is at http://127.0.0.1:8100. There's no login, so don't open it to a network you don't trust.
 
+The source links open in Kiwix, at the address given with `--kiwix`. If your iFixit file has another date in its name, add `--library` with that name, without `.zim`.
+
 You can also use it from the terminal:
 
 ```
-python -m assistant.search "my laptop fan is loud" --data /mnt/data/rag
-python -m assistant.ask "how do I replace the battery of an LG G5" --data /mnt/data/rag
+python -m assistant.search "my laptop fan is loud" --data ~/dot-data --kiwix http://localhost:8090
+python -m assistant.ask "how do I replace the battery of an LG G5" --data ~/dot-data --kiwix http://localhost:8090
 ```
 
 The checks are `ruff check . && ruff format --check . && pytest`, and `npm --prefix web test` for the page. To work on the page, run the server and `npm --prefix web run dev`.
 
-## Credits
+## Credits and licence
 
-The answers come from [iFixit](https://www.ifixit.com)'s guides. The progress indicator is LatticeLoader from [React Bits](https://reactbits.dev), under [its own licence](web/src/react-bits/LICENSE.md).
+The code is under the [MIT licence](LICENSE), apart from the progress indicator below. The answers come from [iFixit](https://www.ifixit.com)'s guides, which are under [CC BY-NC-SA](https://creativecommons.org/licenses/by-nc-sa/3.0/) and aren't part of this repository. The progress indicator is LatticeLoader from [React Bits](https://reactbits.dev), under [its own licence](web/src/react-bits/LICENSE.md).
