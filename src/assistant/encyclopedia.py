@@ -113,7 +113,7 @@ class Encyclopedia:
         sources[0] = Source(best, [texts[number] for number in sorted(texts)])
         return sources
 
-    def answer(self, question: str, sources: Sequence[Source]) -> Iterator[str]:
+    def answer(self, question: str, query: str, sources: Sequence[Source]) -> Iterator[str]:
         prompt = ANSWER_PROMPT.format(language=detect(question) or "the language of the question")
         return ollama.chat(prompt, user_message(question, sources), MAX_TOKENS, self._url)
 

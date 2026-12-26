@@ -29,7 +29,7 @@ class FakeLibrary:
     def find(self, question, query):
         return self.sources
 
-    def answer(self, question, sources):
+    def answer(self, question, query, sources):
         yield "Replace "
         yield "it [1]."
 
@@ -173,7 +173,7 @@ def test_saves_ratings_next_to_the_page(assistant, tmp_path):
 def test_leaving_halfway_makes_room_for_the_next_question(assistant):
     left = threading.Event()
 
-    def endless(question, sources):
+    def endless(question, query, sources):
         while question == "first" and not left.wait(0.01):
             yield "word "
         # Still busy for a moment after the reader left.

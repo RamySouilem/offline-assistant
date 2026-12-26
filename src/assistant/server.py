@@ -110,7 +110,7 @@ def create_app(
                     ],
                 }
                 answer = ""
-                for text in library.answer(question, sources) if sources else ():
+                for text in library.answer(question, query, sources) if sources else ():
                     if stopped.is_set():
                         return  # closes the connection to Ollama, which stops writing
                     answer += text
