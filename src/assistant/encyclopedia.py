@@ -15,6 +15,7 @@ from pathlib import Path
 from posixpath import dirname, join, normpath
 from urllib.parse import unquote
 
+import lancedb
 import numpy as np
 from libzim.reader import Archive, Entry
 from libzim.search import Query, Searcher
@@ -23,12 +24,14 @@ from assistant import ollama
 from assistant.ask import MAX_TOKENS, SOURCES, Source, user_message
 from assistant.chunk import Chunk, chunk_page
 from assistant.embed import Embedder
+from assistant.intros import similar
 from assistant.language import detect
 from assistant.search import Passage
 from assistant.wikipedia import parse_article
 
 # Articles read for each search. Each one can cost the server's hard disk a few seeks.
 NAMED, FOUND = 4, 6  # twice as many for English questions
+SIMILAR = 6  # from the index of introductions, if there is one
 # Passages compared by the search model, which reads about 14 a second on the server.
 COMPARED = 24
 # Smaller batches than for indexing: less padding makes them faster here, and they need
@@ -86,8 +89,15 @@ You answer questions using only the numbered passages from Wikipedia.
 class Encyclopedia:
     name = "Wikipedia"
 
-    def __init__(self, file: Path, embedder: Embedder, url: str = ollama.URL):
+    def __init__(
+        self,
+        file: Path,
+        embedder: Embedder,
+        url: str = ollama.URL,
+        intros: lancedb.table.Table | None = None,
+    ):
         self._archive = Archive(file)
+        self._intros = intros
         self._embedder, self._url = embedder, url
         self.book = file.stem
         self.size = f"{self._archive.filesize / 1e9:.0f} GB"
@@ -122,6 +132,10 @@ class Encyclopedia:
         # An English question can name the article better than the query does: "sky blue".
         texts = [query] if detect(question) or question == query else [query, question]
         articles = dict.fromkeys(path for text in texts for path in self._candidates(text))
+        # The question itself counts too, because the query can miss its point.
+        asked = np.stack([self._embedder.query(query), self._embedder.query(question)])
+        if self._intros is not None:
+            articles |= dict.fromkeys(self._similar(WEIGHTS @ asked))
         chunks = [(path, chunk) for path in articles for chunk in self.passages(path)]
         if not chunks:
             return []
@@ -135,8 +149,6 @@ class Encyclopedia:
         vectors = self._embedder.passages(
             [f"{c.title}. {c.heading}. {c.text}" for _, c in compared], BATCH
         )
-        # The question itself counts too, because the query can miss its point.
-        asked = np.stack([self._embedder.query(query), self._embedder.query(question)])
         distances = 1 - (vectors @ asked.T) @ WEIGHTS
         found: dict[str, list[Passage]] = {}
         for i in np.argsort(distances, kind="stable"):
@@ -151,6 +163,12 @@ class Encyclopedia:
 
     def _candidates(self, query: str) -> list[str]:
         return list(dict.fromkeys([*self._named(query), *self._found(query)]))
+
+    def _similar(self, vector: np.ndarray) -> list[str]:
+        """Articles about the same thing, even in other words. Needs the index of intros."""
+        # That index can come from a newer file, with articles that this one doesn't have.
+        paths = similar(self._intros, vector, SIMILAR)
+        return [path for path in paths if self._archive.has_entry_by_path(path)]
 
     def _named(self, query: str) -> list[str]:
         """Articles whose title, or another name of them, is part of the query."""

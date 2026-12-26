@@ -10,7 +10,7 @@ You can ask in English, French or Arabic, even though both libraries are only in
 
 1. Dot compares the question with a few examples to choose a library: iFixit for repairs, Wikipedia for the rest. If the first one has nothing, it tries the other.
 2. A small language model turns the question into a short English search query. "Mon Xperia XZ1 Compact ne vibre plus" becomes "Xperia XZ1 Compact vibration issue".
-3. For iFixit, a keyword search and two vector searches look through 332,301 passages, and their rankings are merged. Wikipedia is too big to index on this laptop, so the search built into its file proposes articles, and Dot picks the best passages from those.
+3. For iFixit, a keyword search and two vector searches look through 332,301 passages, and their rankings are merged. Wikipedia is too big to index whole on this laptop, so the search built into its file proposes articles, and Dot picks the best passages from those. An [optional index](docs/how-it-works.md#optional-an-index-of-the-introductions) of only the introductions helps when a question uses other words than the article.
 4. The language model reads up to three pages, or just the first when it's clearly the guide for your device, and writes a few sentences with numbered sources.
 
 **Built with** Python, FastAPI, LanceDB and Ollama (Qwen 3.5, 2B) on the server, and React and TypeScript for the page.

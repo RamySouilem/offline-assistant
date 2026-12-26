@@ -10,6 +10,7 @@ from assistant import ollama
 from assistant.ask import Assistant, Source
 from assistant.embed import Embedder
 from assistant.encyclopedia import Encyclopedia
+from assistant.intros import open_intros
 from assistant.route import Router
 from assistant.search import KIWIX, LIBRARY, open_library
 
@@ -53,5 +54,7 @@ def open_libraries(args: argparse.Namespace) -> Libraries:
     if args.wikipedia and not args.wikipedia.is_file():
         sys.exit(f"No such file: {args.wikipedia}")
     embedder = Embedder(args.data / "models", args.threads)
-    general = Encyclopedia(args.wikipedia, embedder, args.ollama) if args.wikipedia else None
+    general = None
+    if args.wikipedia:
+        general = Encyclopedia(args.wikipedia, embedder, args.ollama, open_intros(args.data))
     return Libraries(Assistant(table, embedder, args.ollama), general, embedder)
