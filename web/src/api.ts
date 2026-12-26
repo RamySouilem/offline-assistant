@@ -2,7 +2,8 @@ export type Source = { title: string; url: string };
 
 export type AskEvent =
   | { type: "waiting" }
-  | { type: "searching" }
+  | { type: "rephrasing" }
+  | { type: "searching"; query: string; passages: number }
   | { type: "sources"; sources: Source[] }
   | { type: "text"; text: string }
   | { type: "done"; cited: number[] }
@@ -15,6 +16,9 @@ export async function* ask(question: string, signal: AbortSignal): AsyncGenerato
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question }),
     signal,
+  }).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    throw new Error("Dot can't be reached. Check that this device is connected to Tailscale.");
   });
   if (!response.ok || !response.body) {
     throw new Error(`The server answered with status ${response.status}.`);
@@ -27,6 +31,8 @@ export async function* ask(question: string, signal: AbortSignal): AsyncGenerato
     // A chunk can end in the middle of a line.
     const lines = (rest + value).split("\n");
     rest = lines.pop() ?? "";
-    for (const line of lines) yield JSON.parse(line) as AskEvent;
+    for (const line of lines) {
+      if (line.trim()) yield JSON.parse(line) as AskEvent;
+    }
   }
 }

@@ -7,6 +7,7 @@ import argparse
 import re
 import sys
 import time
+import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,6 +29,9 @@ MAX_TOKENS = 250
 # recognise the ones in between.
 MAX_DISTANCE = 0.155
 
+# Longer questions would push the instructions out of the model's context.
+MAX_QUESTION = 500
+
 NOT_FOUND = "I couldn't find anything about this in the library."
 
 PROMPT = """\
@@ -48,6 +52,19 @@ class Source:
 
     page: Passage
     texts: list[str]
+
+
+def clean(question: str) -> str:
+    """Accept questions as people paste them: any spacing, digits or length."""
+    text = unicodedata.normalize("NFKC", question)
+    # Model numbers in the library use the digits 0 to 9, Arabic keyboards may not.
+    text = "".join(str(unicodedata.digit(c)) if c.isdecimal() else c for c in text)
+    # Control characters are dropped, and also the marks that only set the text direction.
+    text = "".join(c if c.isspace() or c.isprintable() else "" for c in text)
+    text = " ".join(text.split())
+    if len(text) > MAX_QUESTION:
+        text = text[: MAX_QUESTION + 1].rsplit(" ", 1)[0][:MAX_QUESTION]
+    return text
 
 
 def has_match(rankings: Mapping[str, Sequence[Passage]]) -> bool:
@@ -85,8 +102,8 @@ def user_message(question: str, sources: Sequence[Source]) -> str:
 
 
 def cited(answer: str) -> set[int]:
-    """Source numbers in the answer: [1], [2, 3] or [1][2]."""
-    groups = re.findall(r"\[([\d,\s]+)\]", answer)
+    """Source numbers in the answer: [1], [2, 3] or [1][2], also with Arabic digits."""
+    groups = re.findall(r"\[([\d,،\s]+)\]", answer)
     return {int(number) for group in groups for number in re.findall(r"\d+", group)}
 
 
@@ -95,10 +112,14 @@ class Assistant:
 
     def __init__(self, table: lancedb.table.Table, embedder: Embedder, url: str = ollama.URL):
         self._table, self._embedder, self._url = table, embedder, url
+        self.passages = table.count_rows()
 
-    def find(self, question: str) -> list[Source]:
+    def rephrase(self, question: str) -> str:
+        """The question as a short English search query."""
+        return rewrite(question, self._url)
+
+    def find(self, question: str, query: str) -> list[Source]:
         """The pages to answer from. Empty when nothing is close to the question."""
-        query = rewrite(question, self._url)
         rankings = all_searches(self._table, self._embedder, question, query)
         if not has_match(rankings):
             return []
@@ -121,14 +142,15 @@ def main() -> None:
     table = open_library(args.data, args.library)
     embedder = Embedder(args.data / "models", args.threads)
     assistant = Assistant(table, embedder, args.ollama)
+    question = clean(args.question)
     start = time.perf_counter()
     try:
-        sources = assistant.find(args.question)
+        sources = assistant.find(question, assistant.rephrase(question))
         if not sources:
             print(NOT_FOUND)
             return
         answer, first_word = "", 0.0
-        for part in assistant.answer(args.question, sources):
+        for part in assistant.answer(question, sources):
             first_word = first_word or time.perf_counter() - start
             answer += part
             print(part, end="", flush=True)

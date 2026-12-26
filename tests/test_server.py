@@ -16,10 +16,16 @@ class FakeAssistant:
     def __init__(self):
         self.sources = [Source(Passage("Guide/A+B/1", "Fan", "Steps", "", 0), ["text"])]
         self.error = None
+        self.passages = 7
+        self.asked = []
 
-    def find(self, question):
+    def rephrase(self, question):
         if self.error:
             raise self.error
+        self.asked.append(question)
+        return f"query for {question}"
+
+    def find(self, question, query):
         return self.sources
 
     def answer(self, question, sources):
@@ -46,7 +52,8 @@ def ask(assistant):
 
 def test_streams_the_sources_before_the_answer(ask):
     assert ask("my fan is loud") == [
-        {"type": "searching"},
+        {"type": "rephrasing"},
+        {"type": "searching", "query": "query for my fan is loud", "passages": 7},
         {
             "type": "sources",
             "sources": [{"title": "Fan", "url": "http://kiwix/content/ifixit/Guide/A%2BB/1"}],
@@ -59,7 +66,7 @@ def test_streams_the_sources_before_the_answer(ask):
 
 def test_no_sources_means_no_answer(ask, assistant):
     assistant.sources = []
-    assert ask("boil an egg")[1:] == [
+    assert ask("boil an egg")[2:] == [
         {"type": "sources", "sources": []},
         {"type": "done", "cited": []},
     ]
@@ -74,15 +81,15 @@ def test_reports_that_ollama_is_down_and_takes_the_next_question(ask, assistant)
 
 def test_a_second_question_waits_for_the_first(ask, assistant):
     started, finish = threading.Event(), threading.Event()
-    find = assistant.find
+    rephrase = assistant.rephrase
 
-    def slow_find(question):
+    def slow_rephrase(question):
         if question == "first":
             started.set()
             assert finish.wait(5)
-        return find(question)
+        return rephrase(question)
 
-    assistant.find = slow_find
+    assistant.rephrase = slow_rephrase
     answers = {}
     first = threading.Thread(target=lambda: answers.update(first=ask("first")))
     first.start()
@@ -94,15 +101,22 @@ def test_a_second_question_waits_for_the_first(ask, assistant):
     finish.set()
     first.join(5)
     second.join(5)
-    assert answers["first"][0] == {"type": "searching"}
+    assert answers["first"][0] == {"type": "rephrasing"}
     assert answers["second"][0] == {"type": "waiting"}
     assert answers["second"][-1]["type"] == "done"
 
 
-@pytest.mark.parametrize("question", ["", "   ", "x" * 501])
-def test_refuses_empty_and_very_long_questions(assistant, question):
+@pytest.mark.parametrize("question", ["", "   ", "\u200f", "x" * 20_001])
+def test_refuses_empty_questions_and_whole_files(assistant, question):
     client = TestClient(create_app(assistant, "http://kiwix", "ifixit"))
     assert client.post("/api/ask", json={"question": question}).status_code == 422
+
+
+def test_accepts_messy_questions(ask, assistant):
+    ask("  Galaxy\n\tS٢٣ ")
+    ask("word " * 300)
+    assert assistant.asked[0] == "Galaxy S23"
+    assert 490 < len(assistant.asked[1]) <= 500
 
 
 def test_serves_the_page_next_to_the_api(assistant, tmp_path):

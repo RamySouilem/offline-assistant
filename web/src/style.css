@@ -20,6 +20,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   background: var(--ground);
@@ -103,6 +107,7 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
+  touch-action: manipulation; /* no wait for a double tap */
 }
 
 .field button {
@@ -120,9 +125,27 @@ button {
   cursor: default;
 }
 
-.field .stop {
+.field button:active:not(:disabled) {
+  background: var(--ink);
+}
+
+.secondary {
+  min-height: 2.75rem;
+  padding-inline: 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
   background: var(--sheet);
-  color: var(--danger);
+  color: var(--ink);
+  font: 700 1rem var(--display);
+}
+
+.secondary:hover {
+  background: var(--ground);
+}
+
+.secondary:active {
+  background: var(--ink);
+  color: var(--sheet);
 }
 
 #hint {
@@ -190,6 +213,10 @@ textarea:focus-visible {
   border: 0;
   background: none;
   text-align: start;
+}
+
+.examples button:active {
+  background: var(--sheet);
 }
 
 .examples button.active span:last-child {
@@ -312,16 +339,73 @@ textarea:focus-visible {
   padding-inline: clamp(1.1rem, 3vw, 2rem);
 }
 
-h2 {
+.sheet > h2 {
   margin: 0;
-  padding-top: 1.6rem;
+  padding: 0;
   font: 700 clamp(1.35rem, 1.1rem + 1vw, 1.85rem) / 1.25 var(--display);
   letter-spacing: -0.015em;
   text-wrap: balance;
 }
 
+h2 button {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  padding: 1.4rem clamp(1.1rem, 3vw, 2rem) 0.7rem;
+  border: 0;
+  background: none;
+  letter-spacing: inherit;
+  text-align: start;
+  text-wrap: inherit;
+}
+
+h2 span {
+  flex: 1;
+}
+
+.chevron {
+  flex: none;
+  width: 1.25rem;
+  margin-top: 0.3rem;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2.5;
+}
+
+[aria-expanded="true"] .chevron {
+  rotate: 180deg;
+}
+
+h2 button:hover .chevron {
+  stroke: var(--ink);
+}
+
+/* Folded away: only the question. */
+h2 button[aria-expanded="false"] {
+  padding-block: 0.9rem;
+  font-size: 1.1rem;
+}
+
+[aria-expanded="false"] .chevron {
+  margin-top: 0;
+}
+
+.sheet:has([aria-expanded="false"]) {
+  display: block;
+}
+
+.sheet:has([aria-expanded="false"]) + .sheet:has([aria-expanded="false"]) {
+  margin-top: 0.5rem;
+}
+
 .answer {
-  padding-block: 0.9rem 1.5rem;
+  padding-block: 0.2rem 1.5rem;
+}
+
+.answer .secondary {
+  margin-top: 1rem;
 }
 
 .answer p {
@@ -349,8 +433,11 @@ h2 {
   color: var(--danger);
 }
 
+/* On a phone the sources come last, so the progress stays in view. */
 .sources {
-  padding-block: 0 1.4rem;
+  order: 1;
+  padding-block: 1.2rem;
+  border-top: 2px solid var(--ground);
 }
 
 h3 {
@@ -374,6 +461,35 @@ h3 {
 
 .sources li + li {
   border-top: 1px solid var(--line);
+}
+
+.skeleton span {
+  display: block;
+  height: 0.8rem;
+  margin-block: 0.45rem;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+div.skeleton {
+  max-width: 40rem;
+}
+
+div.skeleton span:last-child {
+  width: 60%;
+}
+
+ol.skeleton span:last-child {
+  flex: 1;
+}
+
+ol.skeleton .balloon {
+  display: inline-grid;
+  height: 1.625rem;
+  margin: 0;
+  border-radius: 50%;
+  background: none;
+  opacity: 0.5;
 }
 
 .sources a {
@@ -403,6 +519,50 @@ footer p {
   margin: 0;
 }
 
+.steps {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+  margin: 0 0 0.3rem;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  position: relative;
+  padding-top: 0.6rem;
+}
+
+.steps li::before,
+.steps li::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.steps li::after {
+  background: var(--green);
+  scale: 0 1;
+  transform-origin: left;
+}
+
+.steps .past::after {
+  scale: 1;
+}
+
+.steps .current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.steps .current::after {
+  scale: 0.5 1;
+}
+
 footer .lattice-loader__timer {
   padding: 0;
   background: none;
@@ -415,8 +575,18 @@ footer .lattice-loader {
   gap: 0.5rem;
 }
 
+footer .lattice-loader {
+  flex: 1;
+}
+
 footer .lattice-loader__label {
+  min-width: 0;
+  line-height: 1.4;
   letter-spacing: 0;
+}
+
+footer .lattice-loader__text {
+  white-space: normal;
 }
 
 .leader-line {
@@ -450,6 +620,7 @@ footer .lattice-loader__label {
   .with-sources .sources {
     grid-area: 1 / 2 / 3 / 3;
     padding-top: 1.7rem;
+    border-top: 0;
     border-inline-start: 2px solid var(--ground);
   }
 
@@ -467,8 +638,18 @@ footer .lattice-loader__label {
     animation: appear 300ms 700ms backwards;
   }
 
-  .sheet {
-    animation: appear 250ms backwards;
+  .skeleton span:not(.balloon) {
+    animation: breathe 1.6s ease-in-out infinite alternate;
+  }
+
+  .steps li::after {
+    transition: scale 300ms var(--ease);
+  }
+
+  /* Still moving after half a minute, but never full before the step is over. */
+  .steps .current::after {
+    scale: 0.95 1;
+    transition: scale 30s cubic-bezier(0.1, 0.7, 0.3, 1);
   }
 
   .leader-line path {
@@ -486,6 +667,12 @@ footer .lattice-loader__label {
 @keyframes appear {
   from {
     opacity: 0;
+  }
+}
+
+@keyframes breathe {
+  to {
+    opacity: 0.45;
   }
 }
 

@@ -48,12 +48,12 @@ async function askQuestion(text: string) {
 test("shows the sources while the answer is still on its way", async () => {
   const server = fakeServer();
   await askQuestion("LG G5 battery");
-  server.send({ type: "searching" });
-  await screen.findByText("Searching iFixit");
+  server.send({ type: "searching", query: "LG G5 battery replacement", passages: 332301 });
+  await screen.findByText("Searching 332,301 passages for “LG G5 battery replacement”");
   server.send({ type: "sources", sources });
   const link = await screen.findByRole("link", { name: "LG G5" });
   expect(link.getAttribute("href")).toBe("http://kiwix/g5");
-  expect(screen.getByText("Reading the sources")).toBeTruthy();
+  expect(screen.getByText("Reading 2 pages")).toBeTruthy();
   expect(JSON.parse(server.fetch.mock.calls[0]![1].body as string)).toEqual({
     question: "LG G5 battery",
   });
@@ -74,7 +74,6 @@ test("joins the pieces and links the citations", async () => {
   const list = within(screen.getByRole("list", { name: "Sources" }));
   const used = list.getAllByRole("listitem").map((item) => /used in the answer/.test(item.textContent!));
   expect(used).toEqual([true, false]);
-  expect(await screen.findByRole("button", { name: "Ask" })).toBeTruthy();
 });
 
 test("says when nothing was found", async () => {
@@ -88,7 +87,7 @@ test("says when nothing was found", async () => {
 test("Stop ends the question and allows the next one", async () => {
   const server = fakeServer();
   const user = await askQuestion("LG G5 battery");
-  server.send({ type: "searching" });
+  server.send({ type: "rephrasing" });
   await user.click(await screen.findByRole("button", { name: "Stop" }));
   await screen.findByText("Stopped.");
   await user.type(screen.getByLabelText(/needs fixing/), "again{Enter}");
@@ -104,4 +103,58 @@ test("reports a server error and a lost connection", async () => {
   server.send({ type: "text", text: "Pull" });
   server.close();
   await screen.findByText(/connection closed/);
+});
+
+test("shows the question before the server has answered", async () => {
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  await askQuestion("LG G5 battery");
+  expect(screen.getByRole("heading", { name: "LG G5 battery" })).toBeTruthy();
+  expect((screen.getByLabelText(/needs fixing/) as HTMLTextAreaElement).value).toBe("");
+});
+
+test("folds earlier answers away, but not one that is still being written", async () => {
+  const first = fakeServer();
+  const user = await askQuestion("one");
+  fakeServer();
+  await user.type(screen.getByLabelText(/needs fixing/), "two{Enter}");
+  const toggle = (name: string) => screen.getByRole("button", { name });
+  expect(toggle("one").getAttribute("aria-expanded")).toBe("true");
+
+  first.send({ type: "sources", sources }, { type: "text", text: "Pull." }, { type: "done", cited: [] });
+  first.close();
+  await screen.findByText("Pull.");
+  await user.type(screen.getByLabelText(/needs fixing/), "three{Enter}");
+  expect(screen.getByText("Pull.").closest("[hidden]")).toBeTruthy();
+  await user.click(toggle("one"));
+  expect(screen.getByText("Pull.").closest("[hidden]")).toBeNull();
+});
+
+test("asks again after a failure, in place of the failed question", async () => {
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  const user = await askQuestion("LG G5 battery");
+  await screen.findByText(/can't be reached/);
+  const server = fakeServer();
+  await user.click(screen.getByRole("button", { name: "Ask again" }));
+  expect(server.fetch).toHaveBeenCalledTimes(1);
+  expect(screen.getAllByRole("heading", { name: "LG G5 battery" })).toHaveLength(1);
+});
+
+test("accepts what an unexpected server or model sends", async () => {
+  const server = fakeServer();
+  await askQuestion("بطارية LG G5");
+  server.send({ type: "sources", sources });
+  server.raw('\n{"type":"news","text":"?"}\n');
+  server.send({ type: "text", text: "اسحبها [١، ٢]." }, { type: "done", cited: [1, 2] });
+  server.close();
+  const links = await screen.findAllByRole("link", { name: /^[12]$/ });
+  expect(links.map((link) => link.getAttribute("href"))).toEqual(sources.map(({ url }) => url));
+});
+
+test("says when a pasted question will be shortened", async () => {
+  const user = await askQuestion("");
+  await user.click(screen.getByLabelText(/needs fixing/));
+  await user.paste("word ".repeat(200));
+  expect(screen.getByText(/first 500 characters/)).toBeTruthy();
 });

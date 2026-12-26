@@ -18,11 +18,11 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, StringConstraints
 from starlette.types import Receive, Scope, Send
 
 from assistant import ollama
-from assistant.ask import Assistant, cited
+from assistant.ask import Assistant, cited, clean
 from assistant.embed import Embedder
 from assistant.search import KIWIX, LIBRARY, open_library
 
@@ -30,8 +30,13 @@ PORT = 8100
 
 
 class Ask(BaseModel):
-    # Long texts would push the instructions out of the model's context.
-    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    # Long texts are shortened. The limit only keeps out whole files.
+    question: Annotated[
+        str,
+        StringConstraints(max_length=20_000),
+        AfterValidator(clean),
+        StringConstraints(min_length=1),
+    ]
 
 
 class EventStream(StreamingResponse):
@@ -77,8 +82,12 @@ def create_app(assistant: Assistant, kiwix: str, library: str, web: Path | None 
             if stopped.is_set():
                 return
             try:
-                yield {"type": "searching"}
-                sources = assistant.find(question)
+                yield {"type": "rephrasing"}
+                query = assistant.rephrase(question)
+                if stopped.is_set():
+                    return
+                yield {"type": "searching", "query": query, "passages": assistant.passages}
+                sources = assistant.find(question, query)
                 yield {
                     "type": "sources",
                     "sources": [

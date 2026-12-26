@@ -63,6 +63,8 @@ It listens on http://127.0.0.1:8100. There's no login, so don't open it to a net
 
 The [page](web/src) is React and TypeScript, and the [server](src/assistant/server.py) is FastAPI. The source links appear as soon as the search is done, and the answer is streamed below them as the model writes it. The CPU can only write one answer at a time, so other questions wait for their turn. Stopping a question or closing the page frees that turn.
 
+An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
+
 The server needs about 700 MB of memory, on top of the language model in Ollama. These settings keep it from growing after each question:
 
 ```

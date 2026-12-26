@@ -1,10 +1,13 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { type AskEvent, ask } from "./api";
+import { ask } from "./api";
 import { Answer } from "./Answer";
 import { Balloon } from "./Balloon";
-import { type Entry, applyEvent, newEntry } from "./entry";
+import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
 import { Logo } from "./Logo";
 import { PhoneDrawing } from "./PhoneDrawing";
+
+/** The server shortens longer questions. */
+const MAX_QUESTION = 500;
 
 /** Each one is about the part with the same number in the drawing. */
 const EXAMPLES = [
@@ -16,25 +19,32 @@ const EXAMPLES = [
 export function App() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [question, setQuestion] = useState("");
-  const running = useRef<AbortController | null>(null);
-  const [busy, setBusy] = useState(false);
+  const running = useRef(new Map<number, AbortController>());
   const [part, setPart] = useState<number | null>(null);
 
-  useEffect(() => () => running.current?.abort(), []);
+  useEffect(() => {
+    const controllers = running.current;
+    return () => controllers.forEach((controller) => controller.abort());
+  }, []);
 
-  function update(id: number, event: AskEvent) {
+  function update(id: number, event: Parameters<typeof applyEvent>[1]) {
     setEntries((all) => all.map((entry) => (entry.id === id ? applyEvent(entry, event) : entry)));
   }
 
-  async function submit(text: string) {
+  /** The question appears at once, before the server has answered. */
+  async function submit(text: string, replacedId?: number) {
     const trimmed = text.trim();
-    if (!trimmed || running.current) return;
+    if (!trimmed) return;
     const entry = newEntry(trimmed);
     const controller = new AbortController();
-    running.current = controller;
-    setBusy(true);
-    setQuestion("");
-    setEntries((all) => [entry, ...all]);
+    running.current.set(entry.id, controller);
+    setEntries((all) => [
+      entry,
+      // Earlier answers fold away. One that is still being written stays open.
+      ...all
+        .filter(({ id }) => id !== replacedId)
+        .map((earlier) => (isFinished(earlier) ? { ...earlier, open: false } : earlier)),
+    ]);
     try {
       let finished = false;
       for await (const event of ask(trimmed, controller.signal)) {
@@ -43,31 +53,42 @@ export function App() {
       }
       if (!finished) throw new Error("The connection closed before the answer was complete.");
     } catch (error) {
-      const message = controller.signal.aborted
-        ? "Stopped."
-        : error instanceof Error
-          ? error.message
-          : String(error);
-      update(entry.id, { type: "error", message });
+      if (controller.signal.aborted) {
+        update(entry.id, { type: "stopped" });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        update(entry.id, { type: "error", message });
+      }
     } finally {
-      running.current = null;
-      setBusy(false);
+      running.current.delete(entry.id);
     }
+  }
+
+  function submitTyped() {
+    void submit(question);
+    setQuestion("");
   }
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
-    void submit(question);
+    submitTyped();
+  }
+
+  function toggle(id: number) {
+    setEntries((all) =>
+      all.map((entry) => (entry.id === id ? { ...entry, open: !entry.open } : entry)),
+    );
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      void submit(question);
+      submitTyped();
     }
   }
 
   const asked = entries.length > 0;
+  const tooLong = question.trim().length > MAX_QUESTION;
   return (
     <>
       <header>
@@ -86,23 +107,22 @@ export function App() {
               id="question"
               dir="auto"
               rows={2}
-              maxLength={500}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
               onKeyDown={onKeyDown}
               aria-describedby="hint"
             />
-            {busy ? (
-              <button type="button" className="stop" onClick={() => running.current?.abort()}>
-                Stop
-              </button>
-            ) : (
-              <button type="submit" disabled={!question.trim()}>
-                Ask
-              </button>
-            )}
+            <button type="submit" disabled={!question.trim()}>
+              Ask
+            </button>
           </div>
-          <p id="hint">Name the brand and model. Each question is answered on its own.</p>
+          <p id="hint">
+            {tooLong
+              ? `Only the first ${MAX_QUESTION} characters will be used.`
+              : asked
+                ? "Dot doesn't remember earlier questions, so name the brand and model again."
+                : "Name the brand and model."}
+          </p>
         </form>
 
         {!asked && (
@@ -134,7 +154,13 @@ export function App() {
         )}
 
         {entries.map((entry) => (
-          <Answer key={entry.id} entry={entry} />
+          <Answer
+            key={entry.id}
+            entry={entry}
+            onToggle={() => toggle(entry.id)}
+            onStop={() => running.current.get(entry.id)?.abort()}
+            onAskAgain={() => void submit(entry.question, entry.id)}
+          />
         ))}
       </main>
     </>
