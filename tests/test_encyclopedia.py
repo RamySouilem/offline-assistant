@@ -57,6 +57,16 @@ def test_the_article_named_in_the_query_comes_first(library):
     assert (best.path, best.heading) == ("Eiffel_Tower", "Part 1")
 
 
+def test_prefers_the_main_article(tmp_path):
+    path = tmp_path / "names.zim"
+    with Creator(path).config_indexing(True, "eng") as creator:
+        creator.add_item(article("Michelangelo", "Born in 1475, a painter and sculptor of Italy."))
+        creator.add_item(article("Michelangelo_Rampulla", "Michelangelo Rampulla, born 1962."))
+    articles = Encyclopedia(path, WordEmbedder()).search("?", "michelangelo born")
+    assert [passages[0].path for passages in articles] == ["Michelangelo", "Michelangelo_Rampulla"]
+    assert articles[0][0].distance > articles[1][0].distance
+
+
 def test_finds_articles_by_their_other_names(library):
     assert library._named("la dame de fer height") == ["Eiffel_Tower"]
 

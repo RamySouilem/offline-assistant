@@ -58,3 +58,23 @@
 {"question": "متى بدأت الحرب العالمية الثانية؟", "language": "ar", "split": "test", "paths": ["World_War_II", "Causes_of_World_War_II", "Invasion_of_Poland"]}
 {"question": "ما هي الثقوب السوداء؟", "language": "ar", "split": "test", "paths": ["Black_hole"]}
 {"question": "من هي أم كلثوم؟", "language": "ar", "split": "test", "paths": ["Umm_Kulthum"]}
+{"question": "when was michelangelo born", "language": "en", "split": "tune", "paths": ["Michelangelo"]}
+{"question": "how tall was napoleon", "language": "en", "split": "test", "paths": ["Napoleon"]}
+{"question": "where did einstein die", "language": "en", "split": "tune", "paths": ["Albert_Einstein"]}
+{"question": "when did the titanic sink", "language": "en", "split": "test", "paths": ["Titanic", "Sinking_of_the_Titanic"]}
+{"question": "who won the battle of waterloo", "language": "en", "split": "tune", "paths": ["Battle_of_Waterloo"]}
+{"question": "how long is the great wall of china", "language": "en", "split": "test", "paths": ["Great_Wall_of_China"]}
+{"question": "who founded microsoft", "language": "en", "split": "tune", "paths": ["Microsoft", "Bill_Gates", "Paul_Allen", "History_of_Microsoft"]}
+{"question": "when was the berlin wall built", "language": "en", "split": "test", "paths": ["Berlin_Wall"]}
+{"question": "how far away is the moon", "language": "en", "split": "tune", "paths": ["Moon", "Lunar_distance", "Orbit_of_the_Moon"]}
+{"question": "what caused the chernobyl disaster", "language": "en", "split": "test", "paths": ["Chernobyl_disaster"]}
+{"question": "how did cleopatra die", "language": "en", "split": "tune", "paths": ["Cleopatra", "Death_of_Cleopatra"]}
+{"question": "what is bitcoin", "language": "en", "split": "test", "paths": ["Bitcoin"]}
+{"question": "who is the founder of amazon", "language": "en", "split": "tune", "paths": ["Amazon_(company)", "Jeff_Bezos"]}
+{"question": "when was rome founded", "language": "en", "split": "test", "paths": ["Rome", "Founding_of_Rome", "History_of_Rome"]}
+{"question": "Quand est mort Mozart ?", "language": "fr", "split": "tune", "paths": ["Wolfgang_Amadeus_Mozart", "Death_of_Mozart"]}
+{"question": "Quand est né Victor Hugo ?", "language": "fr", "split": "test", "paths": ["Victor_Hugo"]}
+{"question": "Quelle est la hauteur de la tour Eiffel ?", "language": "fr", "split": "tune", "paths": ["Eiffel_Tower"]}
+{"question": "Où se trouve le mont Everest ?", "language": "fr", "split": "test", "paths": ["Mount_Everest"]}
+{"question": "متى ولد نابليون؟", "language": "ar", "split": "tune", "paths": ["Napoleon"]}
+{"question": "أين يقع برج إيفل؟", "language": "ar", "split": "test", "paths": ["Eiffel_Tower"]}
