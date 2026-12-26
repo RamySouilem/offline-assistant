@@ -227,7 +227,7 @@ textarea:focus-visible {
   color: var(--on-balloon);
 }
 
-/* Start page: the question, and a phone taken apart whose parts are the examples */
+/* Start page: the question, and the library taken apart, whose parts are the examples */
 
 .start {
   display: grid;
@@ -320,15 +320,11 @@ textarea:focus-visible {
 }
 
 .level-1 {
-  --level: 88px;
+  --level: 118px;
 }
 
 .level-2 {
-  --level: 176px;
-}
-
-.level-3 {
-  --level: 274px;
+  --level: 242px;
 }
 
 .layer {

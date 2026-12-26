@@ -21,10 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, StringConstraints
 from starlette.types import Receive, Scope, Send
 
-from assistant import ollama
-from assistant.ask import Assistant, cited, clean
-from assistant.embed import Embedder
-from assistant.search import KIWIX, LIBRARY, open_library
+from assistant.ask import cited, clean
+from assistant.libraries import Libraries, add_arguments, open_libraries
 
 PORT = 8100
 
@@ -70,7 +68,7 @@ class EventStream(StreamingResponse):
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
 
-def create_app(assistant: Assistant, kiwix: str, library: str, web: Path | None = None) -> FastAPI:
+def create_app(libraries: Libraries, kiwix: str, web: Path | None = None) -> FastAPI:
     app = FastAPI(title="Offline assistant")
     # The CPU can only write one answer at a time. The others wait for their turn.
     turn = threading.Lock()
@@ -82,23 +80,31 @@ def create_app(assistant: Assistant, kiwix: str, library: str, web: Path | None 
             if stopped.is_set():
                 return
             try:
-                yield {"type": "rephrasing"}
-                query = assistant.rephrase(question)
-                if stopped.is_set():
-                    return
-                yield {"type": "searching", "query": query, "passages": assistant.passages}
-                sources = assistant.find(question, query)
+                for library in libraries.for_question(question):
+                    yield {"type": "rephrasing"}
+                    query = library.rephrase(question)
+                    if stopped.is_set():
+                        return
+                    yield {
+                        "type": "searching",
+                        "query": query,
+                        "library": library.name,
+                        "size": library.size,
+                    }
+                    sources = library.find(question, query)
+                    if stopped.is_set():
+                        return
+                    if sources:
+                        break
                 yield {
                     "type": "sources",
                     "sources": [
-                        {"title": source.page.title, "url": source.page.url(kiwix, library)}
+                        {"title": source.page.title, "url": source.page.url(kiwix, library.book)}
                         for source in sources
                     ],
                 }
-                if stopped.is_set():
-                    return
                 answer = ""
-                for text in assistant.answer(question, sources) if sources else ():
+                for text in library.answer(question, sources) if sources else ():
                     if stopped.is_set():
                         return  # closes the connection to Ollama, which stops writing
                     answer += text
@@ -124,19 +130,13 @@ def create_app(assistant: Assistant, kiwix: str, library: str, web: Path | None 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Serve the web page.")
-    parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
+    add_arguments(parser)
     parser.add_argument("--web", type=Path, help="folder with the built web page")
-    parser.add_argument("--library", default=LIBRARY)
-    parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
-    parser.add_argument("--ollama", default=ollama.URL)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=PORT)
-    parser.add_argument("--threads", type=int, default=2, help="CPU threads")
     args = parser.parse_args()
 
-    table = open_library(args.data, args.library)
-    embedder = Embedder(args.data / "models", args.threads)
-    app = create_app(Assistant(table, embedder, args.ollama), args.kiwix, args.library, args.web)
+    app = create_app(open_libraries(args), args.kiwix, args.web)
     uvicorn.run(app, host=args.host, port=args.port)
 
 

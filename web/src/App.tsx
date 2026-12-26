@@ -3,8 +3,8 @@ import { ask } from "./api";
 import { Answer } from "./Answer";
 import { Balloon } from "./Balloon";
 import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
+import { LibraryDrawing } from "./LibraryDrawing";
 import { Logo } from "./Logo";
-import { PhoneDrawing } from "./PhoneDrawing";
 import { ThemeSwitch } from "./ThemeSwitch";
 
 /** The server shortens longer questions. */
@@ -13,8 +13,8 @@ const MAX_QUESTION = 500;
 /** Each one is about the part with the same number in the drawing. */
 const EXAMPLES = [
   "How do I replace the battery of an LG G5?",
-  "Mon Xperia XZ1 Compact ne vibre plus",
-  "الكاميرا الأمامية في سامسونج جالاكسي S23 لا تعمل",
+  "Quelle est la plus haute montagne d'Afrique ?",
+  "من هو ابن خلدون؟",
 ];
 
 export function App() {
@@ -94,14 +94,14 @@ export function App() {
     <>
       <header>
         <Logo />
-        <p>Repair answers from iFixit, offline</p>
+        <p>Answers from Wikipedia and iFixit, offline</p>
         <ThemeSwitch />
       </header>
       <main className={asked ? "asked" : "start"}>
         <form onSubmit={onSubmit}>
           <h1>
             <label htmlFor="question">
-              {asked ? "What else needs fixing?" : "What needs fixing?"}
+              {asked ? "What else do you want to know?" : "What do you want to know?"}
             </label>
           </h1>
           <div className="field">
@@ -122,8 +122,8 @@ export function App() {
             {tooLong
               ? `Only the first ${MAX_QUESTION} characters will be used.`
               : asked
-                ? "Dot doesn't remember earlier questions, so name the brand and model again."
-                : "Name the brand and model."}
+                ? "Dot doesn't remember earlier questions, so say again what this one is about."
+                : "For a repair, name the brand and model."}
           </p>
         </form>
 
@@ -147,7 +147,7 @@ export function App() {
                 </li>
               ))}
             </ol>
-            <PhoneDrawing
+            <LibraryDrawing
               active={part}
               onActive={setPart}
               onPick={(number) => void submit(EXAMPLES[number - 1]!)}

@@ -41,15 +41,15 @@ const sources = [
 async function askQuestion(text: string) {
   const user = userEvent.setup();
   render(<App />);
-  await user.type(screen.getByLabelText(/needs fixing/), `${text}{Enter}`);
+  await user.type(screen.getByLabelText(/want to know/), `${text}{Enter}`);
   return user;
 }
 
 test("shows the sources while the answer is still on its way", async () => {
   const server = fakeServer();
   await askQuestion("LG G5 battery");
-  server.send({ type: "searching", query: "LG G5 battery replacement", passages: 332301 });
-  await screen.findByText("Searching 332,301 passages for “LG G5 battery replacement”");
+  server.send({ type: "searching", query: "LG G5 battery", library: "iFixit", size: "9 passages" });
+  await screen.findByText("Searching iFixit (9 passages) for “LG G5 battery”");
   server.send({ type: "sources", sources });
   const link = await screen.findByRole("link", { name: "LG G5" });
   expect(link.getAttribute("href")).toBe("http://kiwix/g5");
@@ -90,7 +90,7 @@ test("Stop ends the question and allows the next one", async () => {
   server.send({ type: "rephrasing" });
   await user.click(await screen.findByRole("button", { name: "Stop" }));
   await screen.findByText("Stopped.");
-  await user.type(screen.getByLabelText(/needs fixing/), "again{Enter}");
+  await user.type(screen.getByLabelText(/want to know/), "again{Enter}");
   expect(server.fetch).toHaveBeenCalledTimes(2);
 });
 
@@ -99,7 +99,7 @@ test("reports a server error and a lost connection", async () => {
   const user = await askQuestion("one");
   await screen.findByText(/status 502/);
   const server = fakeServer();
-  await user.type(screen.getByLabelText(/needs fixing/), "two{Enter}");
+  await user.type(screen.getByLabelText(/want to know/), "two{Enter}");
   server.send({ type: "text", text: "Pull" });
   server.close();
   await screen.findByText(/connection closed/);
@@ -109,21 +109,21 @@ test("shows the question before the server has answered", async () => {
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   await askQuestion("LG G5 battery");
   expect(screen.getByRole("heading", { name: "LG G5 battery" })).toBeTruthy();
-  expect((screen.getByLabelText(/needs fixing/) as HTMLTextAreaElement).value).toBe("");
+  expect((screen.getByLabelText(/want to know/) as HTMLTextAreaElement).value).toBe("");
 });
 
 test("folds earlier answers away, but not one that is still being written", async () => {
   const first = fakeServer();
   const user = await askQuestion("one");
   fakeServer();
-  await user.type(screen.getByLabelText(/needs fixing/), "two{Enter}");
+  await user.type(screen.getByLabelText(/want to know/), "two{Enter}");
   const toggle = (name: string) => screen.getByRole("button", { name });
   expect(toggle("one").getAttribute("aria-expanded")).toBe("true");
 
   first.send({ type: "sources", sources }, { type: "text", text: "Pull." }, { type: "done", cited: [] });
   first.close();
   await screen.findByText("Pull.");
-  await user.type(screen.getByLabelText(/needs fixing/), "three{Enter}");
+  await user.type(screen.getByLabelText(/want to know/), "three{Enter}");
   expect(screen.getByText("Pull.").closest("[hidden]")).toBeTruthy();
   await user.click(toggle("one"));
   expect(screen.getByText("Pull.").closest("[hidden]")).toBeNull();
@@ -154,7 +154,7 @@ test("accepts what an unexpected server or model sends", async () => {
 
 test("says when a pasted question will be shortened", async () => {
   const user = await askQuestion("");
-  await user.click(screen.getByLabelText(/needs fixing/));
+  await user.click(screen.getByLabelText(/want to know/));
   await user.paste("word ".repeat(200));
   expect(screen.getByText(/first 500 characters/)).toBeTruthy();
 });

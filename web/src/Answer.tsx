@@ -56,9 +56,9 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
           )}
           {notFound && (
             <p>
-              I couldn't find anything about this in iFixit
-              {entry.search && <> with the search “{entry.search.query}”</>}. Try naming the
-              brand and model.
+              I couldn't find anything about this
+              {entry.search && <> with the search “{entry.search.query}”</>}. Try other words, or
+              name the brand and model for a repair.
             </p>
           )}
           {entry.state === "stopped" && <p>Stopped.</p>}
@@ -118,7 +118,7 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
           </button>
         )}
         {entry.state === "done" && !notFound && (
-          <p>Answers can contain mistakes. Check the guide before a repair.</p>
+          <p>Answers can contain mistakes. Check the sources.</p>
         )}
       </footer>
       {leader && (
@@ -140,7 +140,7 @@ function progress({ state, search, sources }: Entry): string {
     case "rephrasing":
       return "Turning the question into a search";
     case "searching":
-      return `Searching ${search?.passages.toLocaleString("en")} passages for “${search?.query}”`;
+      return `Searching ${search?.library} (${search?.size}) for “${search?.query}”`;
     case "reading":
       return sources.length === 1 ? "Reading 1 page" : `Reading ${sources.length} pages`;
     case "writing":

@@ -1,4 +1,4 @@
-"""Answer a question from the library, with links to the pages used.
+"""Answer a question from the libraries, with links to the pages used.
 
 python -m assistant.ask "how do I replace the battery of an LG G5" --data /mnt/data/rag
 """
@@ -10,7 +10,6 @@ import time
 import unicodedata
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 
 import lancedb
 
@@ -18,7 +17,7 @@ from assistant import ollama
 from assistant.embed import Embedder
 from assistant.language import detect
 from assistant.rewrite import rewrite
-from assistant.search import COLUMNS, KIWIX, LIBRARY, Passage, all_searches, merge, open_library
+from assistant.search import COLUMNS, Passage, all_searches, merge
 
 # The model reads about 45 tokens a second on the server: this is up to 20 seconds.
 SOURCES = 3
@@ -33,7 +32,7 @@ MAX_DISTANCE = 0.155
 # Longer questions would push the instructions out of the model's context.
 MAX_QUESTION = 500
 
-NOT_FOUND = "I couldn't find anything about this in the library."
+NOT_FOUND = "I couldn't find anything about this in the libraries."
 
 PROMPT = """\
 You answer questions using only the numbered sources from a repair library.
@@ -119,11 +118,14 @@ def cited(answer: str) -> set[int]:
 
 
 class Assistant:
-    """Answers questions. Keeps the search model in memory between them."""
+    """Answers questions about repairs, from iFixit."""
+
+    name = "iFixit"
 
     def __init__(self, table: lancedb.table.Table, embedder: Embedder, url: str = ollama.URL):
         self._table, self._embedder, self._url = table, embedder, url
-        self.passages = table.count_rows()
+        self.book = table.name
+        self.size = f"{table.count_rows():,} passages"
 
     def rephrase(self, question: str) -> str:
         """The question as a short English search query."""
@@ -143,27 +145,28 @@ class Assistant:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Answer a question from a library.")
+    # Here, because the libraries themselves use this module.
+    from assistant.libraries import add_arguments, open_libraries
+
+    parser = argparse.ArgumentParser(description="Answer a question from the libraries.")
     parser.add_argument("question")
-    parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
-    parser.add_argument("--library", default=LIBRARY)
-    parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
-    parser.add_argument("--ollama", default=ollama.URL)
-    parser.add_argument("--threads", type=int, default=2, help="CPU threads")
+    add_arguments(parser)
     args = parser.parse_args()
 
-    table = open_library(args.data, args.library)
-    embedder = Embedder(args.data / "models", args.threads)
-    assistant = Assistant(table, embedder, args.ollama)
+    libraries = open_libraries(args)
     question = clean(args.question)
     start = time.perf_counter()
     try:
-        sources = assistant.find(question, assistant.rephrase(question))
-        if not sources:
+        for library in libraries.for_question(question):
+            query = library.rephrase(question)
+            print(f"Searched {library.name} for: {query}\n")
+            if sources := library.find(question, query):
+                break
+        else:
             print(NOT_FOUND)
             return
         answer, first_word = "", 0.0
-        for part in assistant.answer(question, sources):
+        for part in library.answer(question, sources):
             first_word = first_word or time.perf_counter() - start
             answer += part
             print(part, end="", flush=True)
@@ -174,7 +177,7 @@ def main() -> None:
     used = cited(answer)
     for number, source in enumerate(sources, 1):
         print(f"{'*' if number in used else ' '} [{number}] {source.page.title}")
-        print(f"      {source.page.url(args.kiwix, args.library)}")
+        print(f"      {source.page.url(args.kiwix, library.book)}")
     print(f"\nFirst word after {first_word:.0f} s, done after {time.perf_counter() - start:.0f} s")
 
 

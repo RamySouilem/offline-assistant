@@ -12,11 +12,12 @@ from assistant.search import Passage
 from assistant.server import create_app
 
 
-class FakeAssistant:
+class FakeLibrary:
+    name, book, size = "iFixit", "ifixit", "7 passages"
+
     def __init__(self):
         self.sources = [Source(Passage("Guide/A+B/1", "Fan", "Steps", "", 0), ["text"])]
         self.error = None
-        self.passages = 7
         self.asked = []
 
     def rephrase(self, question):
@@ -33,14 +34,22 @@ class FakeAssistant:
         yield "it [1]."
 
 
+class Libraries:
+    def __init__(self, *libraries):
+        self.libraries = libraries
+
+    def for_question(self, question):
+        return self.libraries
+
+
 @pytest.fixture
 def assistant():
-    return FakeAssistant()
+    return FakeLibrary()
 
 
 @pytest.fixture
 def ask(assistant):
-    client = TestClient(create_app(assistant, "http://kiwix", "ifixit"))
+    client = TestClient(create_app(Libraries(assistant), "http://kiwix"))
 
     def ask(question):
         response = client.post("/api/ask", json={"question": question})
@@ -53,7 +62,12 @@ def ask(assistant):
 def test_streams_the_sources_before_the_answer(ask):
     assert ask("my fan is loud") == [
         {"type": "rephrasing"},
-        {"type": "searching", "query": "query for my fan is loud", "passages": 7},
+        {
+            "type": "searching",
+            "query": "query for my fan is loud",
+            "library": "iFixit",
+            "size": "7 passages",
+        },
         {
             "type": "sources",
             "sources": [{"title": "Fan", "url": "http://kiwix/content/ifixit/Guide/A%2BB/1"}],
@@ -70,6 +84,20 @@ def test_no_sources_means_no_answer(ask, assistant):
         {"type": "sources", "sources": []},
         {"type": "done", "cited": []},
     ]
+
+
+def test_tries_the_second_library_when_the_first_finds_nothing(assistant):
+    assistant.sources = []
+    second = FakeLibrary()
+    second.name, second.book = "Wikipedia", "wikipedia"
+    client = TestClient(create_app(Libraries(assistant, second), "http://kiwix"))
+    response = client.post("/api/ask", json={"question": "Galaxy"})
+    events = [json.loads(line) for line in response.text.splitlines()]
+    searched = [event["library"] for event in events if event["type"] == "searching"]
+    assert searched == ["iFixit", "Wikipedia"]
+    [found] = [event["sources"] for event in events if event["type"] == "sources"]
+    assert found[0]["url"].startswith("http://kiwix/content/wikipedia/")
+    assert events[-1]["type"] == "done"
 
 
 def test_reports_that_ollama_is_down_and_takes_the_next_question(ask, assistant):
@@ -108,7 +136,7 @@ def test_a_second_question_waits_for_the_first(ask, assistant):
 
 @pytest.mark.parametrize("question", ["", "   ", "\u200f", "x" * 20_001])
 def test_refuses_empty_questions_and_whole_files(assistant, question):
-    client = TestClient(create_app(assistant, "http://kiwix", "ifixit"))
+    client = TestClient(create_app(Libraries(assistant), "http://kiwix"))
     assert client.post("/api/ask", json={"question": question}).status_code == 422
 
 
@@ -121,7 +149,7 @@ def test_accepts_messy_questions(ask, assistant):
 
 def test_serves_the_page_next_to_the_api(assistant, tmp_path):
     (tmp_path / "index.html").write_text("<h1>Ask</h1>")
-    client = TestClient(create_app(assistant, "http://kiwix", "ifixit", tmp_path))
+    client = TestClient(create_app(Libraries(assistant), "http://kiwix", tmp_path))
     assert client.get("/").text == "<h1>Ask</h1>"
     assert client.get("/api/health").json() == {"status": "ok"}
 
@@ -137,7 +165,7 @@ def test_leaving_halfway_makes_room_for_the_next_question(assistant):
 
     assistant.answer = endless
     config = uvicorn.Config(
-        create_app(assistant, "http://kiwix", "ifixit"), port=0, log_level="error"
+        create_app(Libraries(assistant), "http://kiwix"), port=0, log_level="error"
     )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)

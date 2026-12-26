@@ -1,0 +1,60 @@
+{"question": "who painted the ceiling of the sistine chapel", "language": "en", "split": "tune", "paths": ["Sistine_Chapel_ceiling", "Sistine_Chapel", "Michelangelo"]}
+{"question": "why is the sky blue", "language": "en", "split": "tune", "paths": ["Rayleigh_scattering", "Diffuse_sky_radiation", "Sky"]}
+{"question": "how long does it take light from the sun to reach earth", "language": "en", "split": "tune", "paths": ["Sunlight", "Sun", "Astronomical_unit", "Light-second", "Speed_of_light"]}
+{"question": "What caused the 1986 Chernobyl accident?", "language": "en", "split": "tune", "paths": ["Chernobyl_disaster"]}
+{"question": "how tall is mount kilimanjaro", "language": "en", "split": "tune", "paths": ["Mount_Kilimanjaro"]}
+{"question": "when did tunisia become independent", "language": "en", "split": "tune", "paths": ["Tunisia", "History_of_Tunisia", "Tunisian_independence", "Tunisian_Independence", "History_of_modern_Tunisia"]}
+{"question": "what's the difference between a virus and a bacterium", "language": "en", "split": "tune", "paths": ["Virus", "Bacteria", "Introduction_to_viruses"]}
+{"question": "who wrote one hundred years of solitude", "language": "en", "split": "tune", "paths": ["One_Hundred_Years_of_Solitude", "Gabriel_García_Márquez"]}
+{"question": "how does a refrigerator work", "language": "en", "split": "tune", "paths": ["Refrigerator", "Vapor-compression_refrigeration"]}
+{"question": "what do axolotls eat", "language": "en", "split": "tune", "paths": ["Axolotl"]}
+{"question": "how many bones does an adult human have", "language": "en", "split": "tune", "paths": ["Human_skeleton", "List_of_bones_of_the_human_skeleton", "Bone"]}
+{"question": "what is dijkstra's algorithm used for", "language": "en", "split": "tune", "paths": ["Dijkstra's_algorithm"]}
+{"question": "who won the 1998 world cup", "language": "en", "split": "tune", "paths": ["1998_FIFA_World_Cup", "1998_FIFA_World_Cup_final", "1998_FIFA_World_Cup_Final"]}
+{"question": "what is the boiling point of ethanol", "language": "en", "split": "tune", "paths": ["Ethanol"]}
+{"question": "why did the titanic sink so fast", "language": "en", "split": "tune", "paths": ["Sinking_of_the_Titanic", "Titanic"]}
+{"question": "how do vaccines work", "language": "en", "split": "tune", "paths": ["Vaccine", "Vaccination"]}
+{"question": "Qui a inventé l'imprimerie ?", "language": "fr", "split": "tune", "paths": ["Johannes_Gutenberg", "Printing_press", "History_of_printing", "Printing"]}
+{"question": "Quelle est la capitale de l'Australie ?", "language": "fr", "split": "tune", "paths": ["Australia", "Canberra"]}
+{"question": "Pourquoi les feuilles changent de couleur en automne ?", "language": "fr", "split": "tune", "paths": ["Autumn_leaf_color", "Leaf"]}
+{"question": "C'est quoi la photosynthèse ?", "language": "fr", "split": "tune", "paths": ["Photosynthesis"]}
+{"question": "Quand a eu lieu la bataille de Verdun ?", "language": "fr", "split": "tune", "paths": ["Battle_of_Verdun"]}
+{"question": "Combien de temps vit une tortue géante des Galapagos ?", "language": "fr", "split": "tune", "paths": ["Galápagos_tortoise", "Tortoise", "Giant_tortoise", "Lonesome_George"]}
+{"question": "Qui était Habib Bourguiba ?", "language": "fr", "split": "tune", "paths": ["Habib_Bourguiba"]}
+{"question": "comment fonctionne un moteur diesel", "language": "fr", "split": "tune", "paths": ["Diesel_engine"]}
+{"question": "من هو ابن خلدون؟", "language": "ar", "split": "tune", "paths": ["Ibn_Khaldun"]}
+{"question": "ما هي أكبر دولة في أفريقيا؟", "language": "ar", "split": "tune", "paths": ["Algeria", "Africa", "List_of_African_countries_by_area", "Geography_of_Africa"]}
+{"question": "كيف تتكون الزلازل؟", "language": "ar", "split": "tune", "paths": ["Earthquake"]}
+{"question": "متى سقط جدار برلين؟", "language": "ar", "split": "tune", "paths": ["Berlin_Wall", "Fall_of_the_Berlin_Wall"]}
+{"question": "ما هو مرض السكري؟", "language": "ar", "split": "tune", "paths": ["Diabetes", "Diabetes_mellitus", "Type_2_diabetes"]}
+{"question": "من اكتشف البنسلين؟", "language": "ar", "split": "tune", "paths": ["Penicillin", "Alexander_Fleming", "Discovery_of_penicillin", "History_of_penicillin"]}
+{"question": "who was the first woman in space", "language": "en", "split": "test", "paths": ["Valentina_Tereshkova", "Women_in_space"]}
+{"question": "how do black holes form", "language": "en", "split": "test", "paths": ["Black_hole"]}
+{"question": "what is the longest river in south america", "language": "en", "split": "test", "paths": ["Amazon_River", "South_America"]}
+{"question": "when was the eiffel tower built", "language": "en", "split": "test", "paths": ["Eiffel_Tower"]}
+{"question": "what is tcp slow start", "language": "en", "split": "test", "paths": ["TCP_congestion_control", "Transmission_Control_Protocol"]}
+{"question": "who invented the telephone", "language": "en", "split": "test", "paths": ["Invention_of_the_telephone", "Telephone", "Alexander_Graham_Bell"]}
+{"question": "why do cats purr", "language": "en", "split": "test", "paths": ["Purr", "Cat", "Cat_communication"]}
+{"question": "what language do they speak in brazil", "language": "en", "split": "test", "paths": ["Brazil", "Portuguese_language", "Languages_of_Brazil", "Brazilian_Portuguese"]}
+{"question": "symptoms of vitamin d deficiency", "language": "en", "split": "test", "paths": ["Vitamin_D_deficiency", "Vitamin_D", "Rickets"]}
+{"question": "who directed the godfather", "language": "en", "split": "test", "paths": ["The_Godfather", "Francis_Ford_Coppola"]}
+{"question": "how does gps work", "language": "en", "split": "test", "paths": ["Global_Positioning_System", "Satellite_navigation"]}
+{"question": "what happened at tiananmen square in 1989", "language": "en", "split": "test", "paths": ["1989_Tiananmen_Square_protests_and_massacre", "1989_Tiananmen_Square_protests"]}
+{"question": "how old is the universe", "language": "en", "split": "test", "paths": ["Age_of_the_universe", "Universe"]}
+{"question": "what is sourdough starter made of", "language": "en", "split": "test", "paths": ["Sourdough"]}
+{"question": "how fast can a cheetah run", "language": "en", "split": "test", "paths": ["Cheetah", "Fastest_animals"]}
+{"question": "who was the president of the usa during world war 1", "language": "en", "split": "test", "paths": ["Woodrow_Wilson", "United_States_in_World_War_I", "Presidency_of_Woodrow_Wilson"]}
+{"question": "Quelle est la plus haute montagne d'Europe ?", "language": "fr", "split": "test", "paths": ["Mount_Elbrus", "Mont_Blanc", "Europe", "List_of_highest_mountain_peaks_in_Europe", "List_of_mountain_peaks_by_prominence"]}
+{"question": "Qui a écrit Les Misérables ?", "language": "fr", "split": "test", "paths": ["Les_Misérables", "Victor_Hugo"]}
+{"question": "À quoi sert le foie ?", "language": "fr", "split": "test", "paths": ["Liver"]}
+{"question": "Pourquoi la mer est salée ?", "language": "fr", "split": "test", "paths": ["Seawater", "Salinity"]}
+{"question": "Quand est mort Napoléon ?", "language": "fr", "split": "test", "paths": ["Napoleon", "Death_of_Napoleon_I"]}
+{"question": "C'est quoi un trou noir ?", "language": "fr", "split": "test", "paths": ["Black_hole"]}
+{"question": "Où se trouve le Machu Picchu ?", "language": "fr", "split": "test", "paths": ["Machu_Picchu"]}
+{"question": "comment fait-on le fromage", "language": "fr", "split": "test", "paths": ["Cheese", "Cheesemaking"]}
+{"question": "من بنى الأهرامات في مصر؟", "language": "ar", "split": "test", "paths": ["Egyptian_pyramids", "Great_Pyramid_of_Giza", "Pyramid", "Giza_pyramid_complex", "Egyptian_pyramid_construction_techniques"]}
+{"question": "ما هي عاصمة اليابان؟", "language": "ar", "split": "test", "paths": ["Tokyo", "Japan", "Capital_of_Japan"]}
+{"question": "كيف يعمل القلب؟", "language": "ar", "split": "test", "paths": ["Heart", "Circulatory_system"]}
+{"question": "متى بدأت الحرب العالمية الثانية؟", "language": "ar", "split": "test", "paths": ["World_War_II", "Causes_of_World_War_II", "Invasion_of_Poland"]}
+{"question": "ما هي الثقوب السوداء؟", "language": "ar", "split": "test", "paths": ["Black_hole"]}
+{"question": "من هي أم كلثوم؟", "language": "ar", "split": "test", "paths": ["Umm_Kulthum"]}

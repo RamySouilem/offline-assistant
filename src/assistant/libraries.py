@@ -1,0 +1,57 @@
+"""The libraries that can answer: the iFixit index and, if there is one, a Wikipedia file."""
+
+import argparse
+import sys
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from typing import Protocol
+
+from assistant import ollama
+from assistant.ask import Assistant, Source
+from assistant.embed import Embedder
+from assistant.encyclopedia import Encyclopedia
+from assistant.route import Router
+from assistant.search import KIWIX, LIBRARY, open_library
+
+
+class Library(Protocol):
+    name: str
+    book: str  # its name in Kiwix
+    size: str
+
+    def rephrase(self, question: str) -> str: ...
+    def find(self, question: str, query: str) -> list[Source]: ...
+    def answer(self, question: str, sources: Sequence[Source]) -> Iterator[str]: ...
+
+
+class Libraries:
+    def __init__(self, repairs: Library, general: Library | None = None, embedder=None):
+        self._repairs, self._general = repairs, general
+        self._embedder = embedder
+        self._router = Router(embedder) if general else None
+
+    def for_question(self, question: str) -> list[Library]:
+        """The library to ask, and the one to try if that doesn't find anything."""
+        if self._general is None:
+            return [self._repairs]
+        if self._router.is_repair(self._embedder.query(question)):
+            return [self._repairs, self._general]
+        return [self._general, self._repairs]
+
+
+def add_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
+    parser.add_argument("--library", default=LIBRARY, help="name of the iFixit index")
+    parser.add_argument("--wikipedia", type=Path, help="Wikipedia ZIM file, for other questions")
+    parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
+    parser.add_argument("--ollama", default=ollama.URL)
+    parser.add_argument("--threads", type=int, default=2, help="CPU threads")
+
+
+def open_libraries(args: argparse.Namespace) -> Libraries:
+    table = open_library(args.data, args.library)
+    if args.wikipedia and not args.wikipedia.is_file():
+        sys.exit(f"No such file: {args.wikipedia}")
+    embedder = Embedder(args.data / "models", args.threads)
+    general = Encyclopedia(args.wikipedia, embedder, args.ollama) if args.wikipedia else None
+    return Libraries(Assistant(table, embedder, args.ollama), general, embedder)
