@@ -20,6 +20,8 @@ nice -n 19 python -m assistant.index ~/kiwix/zim/ifixit_en_all_2025-12.zim --dat
 
 This takes hours. It logs its speed every minute, and it can be stopped at any time: the same command carries on where it stopped. The first run downloads the embedding model (135 MB), and after that everything works offline.
 
+When every passage is saved, it also indexes their words for the keyword search.
+
 ### Why this embedding model
 
 I compared three models on 34 real iFixit pages and 29 questions in English, French and Arabic, using two CPU cores:
@@ -33,6 +35,16 @@ I compared three models on 34 real iFixit pages and 29 questions in English, Fre
 | bge-small-en-v1.5 | 24 of 29 | 2 of 6 | 19 |
 
 The test is small, so it only settles the first version. The speeds are from a newer CPU than the server's.
+
+## Searching
+
+```
+python -m assistant.search "my laptop fan is loud" --data /mnt/data/rag
+```
+
+It prints the best passages with a link to each page in Kiwix, and shows which search found them. A keyword search and a vector search both run, and [reciprocal rank fusion](src/assistant/fusion.py) merges their rankings.
+
+The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
 
 ## Development
 

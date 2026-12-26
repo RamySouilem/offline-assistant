@@ -16,6 +16,7 @@ from pathlib import Path
 import lancedb
 import pyarrow as pa
 import pyarrow.compute as pc
+from lancedb.index import FTS
 from libzim.reader import Archive
 
 from assistant.chunk import Chunk, chunk_page
@@ -27,6 +28,7 @@ SAVE_EVERY = 256
 LOG_SECONDS = 60
 # Member profiles: more than half of iFixit's pages, with nothing to answer from.
 SKIP = ("User/",)
+KEYWORD_COLUMNS = ["title", "text"]
 
 SCHEMA = pa.schema(
     [
@@ -82,7 +84,9 @@ def build(archive: Archive, table: lancedb.table.Table, embedder: Embedder) -> N
             waiting = []
             progress.log(page.path)
     _save(table, embedder, waiting)
-    table.optimize()  # merges the many small saves into a few files
+    _index_keywords(table)
+    # Merges the many small saves into a few files, and adds new rows to the keyword index.
+    table.optimize()
     print(f"Done: {table.count_rows():,} passages.", flush=True)
 
 
@@ -115,6 +119,14 @@ def _save(table: lancedb.table.Table, embedder: Embedder, pages: list[IndexedPag
         ]
     )
     return len(rows)
+
+
+def _index_keywords(table: lancedb.table.Table) -> None:
+    indexed = {column for index in table.list_indices() for column in index.columns}
+    for column in KEYWORD_COLUMNS:
+        if column not in indexed:
+            print(f"Indexing the words of every {column}.", flush=True)
+            table.create_index(column, config=FTS())
 
 
 def _pages_before(archive: Archive, entry_id: int) -> int:
