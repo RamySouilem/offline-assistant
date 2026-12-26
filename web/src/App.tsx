@@ -1,8 +1,9 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ask } from "./api";
+import { ask, type Rating, warmUp } from "./api";
 import { Answer } from "./Answer";
 import { Balloon } from "./Balloon";
 import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
+import { findAnswer, loadHistory, saveHistory } from "./history";
 import { LibraryDrawing } from "./LibraryDrawing";
 import { Logo } from "./Logo";
 import { ThemeSwitch } from "./ThemeSwitch";
@@ -18,7 +19,9 @@ const EXAMPLES = [
 ];
 
 export function App() {
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<Entry[]>(loadHistory);
+  /** What "Clear history" removed, for "Undo". */
+  const [cleared, setCleared] = useState<Entry[]>([]);
   const [question, setQuestion] = useState("");
   const running = useRef(new Map<number, AbortController>());
   const [part, setPart] = useState<number | null>(null);
@@ -28,6 +31,21 @@ export function App() {
     return () => controllers.forEach((controller) => controller.abort());
   }, []);
 
+  useEffect(() => {
+    warmUp();
+    // The server unloads the model after a few minutes without questions.
+    const onReturn = () => {
+      if (document.visibilityState === "visible") warmUp();
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, []);
+
+  useEffect(() => {
+    // Not for every word of an answer.
+    if (entries.every(isFinished)) saveHistory(entries);
+  }, [entries]);
+
   function update(id: number, event: Parameters<typeof applyEvent>[1]) {
     setEntries((all) => all.map((entry) => (entry.id === id ? applyEvent(entry, event) : entry)));
   }
@@ -36,15 +54,22 @@ export function App() {
   async function submit(text: string, replacedId?: number) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    setCleared([]);
+    const known = replacedId === undefined && findAnswer(entries, trimmed);
+    if (known) {
+      setEntries((all) => [
+        { ...known, open: true, earlier: true, shown: true },
+        ...all.filter(({ id }) => id !== known.id).map(fold),
+      ]);
+      return;
+    }
     const entry = newEntry(trimmed);
     const controller = new AbortController();
     running.current.set(entry.id, controller);
     setEntries((all) => [
       entry,
       // Earlier answers fold away. One that is still being written stays open.
-      ...all
-        .filter(({ id }) => id !== replacedId)
-        .map((earlier) => (isFinished(earlier) ? { ...earlier, open: false } : earlier)),
+      ...all.filter(({ id }) => id !== replacedId).map(fold),
     ]);
     try {
       let finished = false;
@@ -81,6 +106,20 @@ export function App() {
     );
   }
 
+  function onRate(id: number, rating: Rating | null) {
+    setEntries((all) => all.map((entry) => (entry.id === id ? { ...entry, rating } : entry)));
+  }
+
+  function clearHistory() {
+    setCleared(entries.filter(isFinished));
+    setEntries((all) => all.filter((entry) => !isFinished(entry)));
+  }
+
+  function undoClear() {
+    setEntries((all) => [...all, ...cleared]);
+    setCleared([]);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -88,7 +127,19 @@ export function App() {
     }
   }
 
-  const asked = entries.length > 0;
+  const current = entries.filter((entry) => !entry.earlier || entry.shown);
+  const earlier = entries.filter((entry) => entry.earlier && !entry.shown);
+  const asked = current.length > 0;
+  const answer = (entry: Entry) => (
+    <Answer
+      key={entry.id}
+      entry={entry}
+      onToggle={() => toggle(entry.id)}
+      onStop={() => running.current.get(entry.id)?.abort()}
+      onAskAgain={() => void submit(entry.question, entry.id)}
+      onRate={(rating) => onRate(entry.id, rating)}
+    />
+  );
   const tooLong = question.trim().length > MAX_QUESTION;
   return (
     <>
@@ -155,16 +206,31 @@ export function App() {
           </>
         )}
 
-        {entries.map((entry) => (
-          <Answer
-            key={entry.id}
-            entry={entry}
-            onToggle={() => toggle(entry.id)}
-            onStop={() => running.current.get(entry.id)?.abort()}
-            onAskAgain={() => void submit(entry.question, entry.id)}
-          />
-        ))}
+        {current.map(answer)}
+        {(earlier.length > 0 || cleared.length > 0) && (
+          <section className="history" aria-labelledby="history">
+            <h2 id="history">Earlier questions</h2>
+            {cleared.length > 0 ? (
+              <button type="button" className="secondary" onClick={undoClear}>
+                Undo
+              </button>
+            ) : (
+              <button type="button" className="secondary" onClick={clearHistory}>
+                Clear history
+              </button>
+            )}
+            <p role="status">
+              {cleared.length > 0 ? "History cleared." : "Only saved in this browser."}
+            </p>
+            {earlier.map(answer)}
+          </section>
+        )}
       </main>
     </>
   );
+}
+
+/** Earlier answers fold away. One that is still being written stays open. */
+function fold(entry: Entry): Entry {
+  return isFinished(entry) ? { ...entry, open: false } : entry;
 }

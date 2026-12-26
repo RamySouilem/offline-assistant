@@ -9,13 +9,14 @@ it reachable from the household's own devices.
 import argparse
 import asyncio
 import json
+import sys
 import threading
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Annotated
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import BackgroundTasks, FastAPI
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, StringConstraints
@@ -79,6 +80,19 @@ def create_app(
     # The CPU can only write one answer at a time. The others wait for their turn.
     turn = threading.Lock()
 
+    loading = threading.Lock()
+
+    def load_model() -> None:
+        # Pages can open at the same time, and a running answer already has the model.
+        if turn.locked() or not loading.acquire(blocking=False):
+            return
+        try:
+            libraries.warm_up()
+        except OSError as error:
+            print(f"Couldn't load the language model: {error}", file=sys.stderr, flush=True)
+        finally:
+            loading.release()
+
     def events(question: str, stopped: threading.Event) -> Iterator[dict]:
         if turn.locked():
             yield {"type": "waiting"}
@@ -105,7 +119,11 @@ def create_app(
                 yield {
                     "type": "sources",
                     "sources": [
-                        {"title": source.page.title, "url": source.page.url(kiwix, library.book)}
+                        {
+                            "title": source.page.title,
+                            "url": source.page.url(kiwix, library.book),
+                            "passages": source.texts,
+                        }
                         for source in sources
                     ],
                 }
@@ -124,6 +142,11 @@ def create_app(
         """One JSON object per line, sent as soon as each part is ready."""
         stopped = threading.Event()
         return EventStream(events(body.question, stopped), stopped)
+
+    @app.post("/api/warm-up", status_code=202)
+    def warm_up(tasks: BackgroundTasks) -> None:
+        """Called when the page opens, so the model is ready by the time of the question."""
+        tasks.add_task(load_model)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

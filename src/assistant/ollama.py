@@ -9,6 +9,21 @@ MODEL = "qwen3.5:2b-q4_K_M"
 TIMEOUT = 120  # the first request also waits for the model to load
 
 
+def load(url: str = URL) -> None:
+    """Load the model into memory, which happens when there is nothing to write.
+
+    Ollama unloads it again after a few minutes without questions.
+    """
+    with urllib.request.urlopen(_post(url, {"model": MODEL, "messages": []}), timeout=TIMEOUT):
+        pass
+
+
+def _post(url: str, body: dict) -> urllib.request.Request:
+    return urllib.request.Request(
+        f"{url}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
+    )
+
+
 def chat(system: str, user: str, max_tokens: int, url: str = URL) -> Iterator[str]:
     """Yield the answer piece by piece, as the model writes it.
 
@@ -23,10 +38,7 @@ def chat(system: str, user: str, max_tokens: int, url: str = URL) -> Iterator[st
             {"role": "user", "content": user},
         ],
     }
-    request = urllib.request.Request(
-        f"{url}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
-    )
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+    with urllib.request.urlopen(_post(url, body), timeout=TIMEOUT) as response:
         for line in response:
             part = json.loads(line)
             if "error" in part:

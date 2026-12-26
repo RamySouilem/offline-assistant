@@ -95,6 +95,10 @@ The source links appear as soon as the search is done, and the answer is streame
 
 An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
 
+- **The model loads when the page opens**, so most of that wait is over by the time a question is typed. Ollama unloads it again after a few minutes without questions.
+- **The last 50 answers stay in the browser**, below the start page after a reload. The server doesn't keep them. Asking the same thing again shows the earlier answer at once, with a button to really ask again. An answer with a 👎 isn't reused.
+- **Every source can show its passages**, the text that Dot found on that page, to check an answer without leaving.
+
 The server needs about 700 MB of memory with both libraries, on top of the language model in Ollama. These settings keep it from growing after each question:
 
 ```

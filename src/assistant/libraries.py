@@ -26,10 +26,16 @@ class Library(Protocol):
 
 
 class Libraries:
-    def __init__(self, repairs: Library, general: Library | None = None, embedder=None):
+    def __init__(
+        self, repairs: Library, general: Library | None = None, embedder=None, url=ollama.URL
+    ):
         self._repairs, self._general = repairs, general
-        self._embedder = embedder
+        self._embedder, self._url = embedder, url
         self._router = Router(embedder) if general else None
+
+    def warm_up(self) -> None:
+        """Load the language model, which both libraries share."""
+        ollama.load(self._url)
 
     def for_question(self, question: str) -> list[Library]:
         """The library to ask, and the one to try if that doesn't find anything."""
@@ -57,4 +63,4 @@ def open_libraries(args: argparse.Namespace) -> Libraries:
     general = None
     if args.wikipedia:
         general = Encyclopedia(args.wikipedia, embedder, args.ollama, open_intros(args.data))
-    return Libraries(Assistant(table, embedder, args.ollama), general, embedder)
+    return Libraries(Assistant(table, embedder, args.ollama), general, embedder, args.ollama)
