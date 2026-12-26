@@ -3,6 +3,8 @@ export type Source = { title: string; url: string; passages?: string[] };
 
 export type AskEvent =
   | { type: "waiting" }
+  | { type: "understanding" }
+  | { type: "understood"; question: string }
   | { type: "rephrasing" }
   | { type: "searching"; query: string; library: string; size: string }
   | { type: "sources"; sources: Source[] }
@@ -10,12 +12,19 @@ export type AskEvent =
   | { type: "done"; cited: number[] }
   | { type: "error"; message: string };
 
+/** The question and answer that a follow-up question can point back to. */
+export type Exchange = { question: string; answer: string };
+
 /** Yields what the server sends, one event per line, as soon as each arrives. */
-export async function* ask(question: string, signal: AbortSignal): AsyncGenerator<AskEvent> {
+export async function* ask(
+  question: string,
+  previous: Exchange | undefined,
+  signal: AbortSignal,
+): AsyncGenerator<AskEvent> {
   const response = await fetch("/api/ask", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, previous }),
     signal,
   }).catch((error: unknown) => {
     if (signal.aborted) throw error;

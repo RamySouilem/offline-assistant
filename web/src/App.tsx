@@ -1,5 +1,5 @@
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ask, type Rating, warmUp } from "./api";
+import { ask, type Exchange, type Rating, warmUp } from "./api";
 import { Answer } from "./Answer";
 import { Balloon } from "./Balloon";
 import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
@@ -51,7 +51,7 @@ export function App() {
   }
 
   /** The question appears at once, before the server has answered. */
-  async function submit(text: string, replacedId?: number) {
+  async function submit(text: string, previous?: Exchange, replacedId?: number) {
     const trimmed = text.trim();
     if (!trimmed) return;
     setCleared([]);
@@ -63,7 +63,7 @@ export function App() {
       ]);
       return;
     }
-    const entry = newEntry(trimmed);
+    const entry = newEntry(trimmed, previous);
     const controller = new AbortController();
     running.current.set(entry.id, controller);
     setEntries((all) => [
@@ -73,7 +73,7 @@ export function App() {
     ]);
     try {
       let finished = false;
-      for await (const event of ask(trimmed, controller.signal)) {
+      for await (const event of ask(trimmed, previous, controller.signal)) {
         update(entry.id, event);
         finished = event.type === "done" || event.type === "error";
       }
@@ -91,7 +91,7 @@ export function App() {
   }
 
   function submitTyped() {
-    void submit(question);
+    void submit(question, lastExchange(current));
     setQuestion("");
   }
 
@@ -136,7 +136,11 @@ export function App() {
       entry={entry}
       onToggle={() => toggle(entry.id)}
       onStop={() => running.current.get(entry.id)?.abort()}
-      onAskAgain={() => void submit(entry.question, entry.id)}
+      onAskAgain={() => void submit(entry.question, entry.previous, entry.id)}
+      onAskAlone={() => {
+        running.current.get(entry.id)?.abort();
+        void submit(entry.question, undefined, entry.id);
+      }}
       onRate={(rating) => onRate(entry.id, rating)}
     />
   );
@@ -173,7 +177,7 @@ export function App() {
             {tooLong
               ? `Only the first ${MAX_QUESTION} characters will be used.`
               : asked
-                ? "Dot doesn't remember earlier questions, so say again what this one is about."
+                ? "This can be a follow-up to the last answer, like “how long does it take?”"
                 : "For a repair, name the brand and model."}
           </p>
         </form>
@@ -228,6 +232,12 @@ export function App() {
       </main>
     </>
   );
+}
+
+/** What a follow-up question points back to: the newest answer on the page. */
+function lastExchange(entries: Entry[]): Exchange | undefined {
+  const last = entries.find(({ state, sources }) => state === "done" && sources.length > 0);
+  return last && { question: last.understood ?? last.question, answer: last.text };
 }
 
 /** Earlier answers fold away. One that is still being written stays open. */

@@ -2,7 +2,7 @@
 
 import json
 import urllib.request
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 URL = "http://127.0.0.1:11434"
 MODEL = "qwen3.5:2b-q4_K_M"
@@ -24,8 +24,16 @@ def _post(url: str, body: dict) -> urllib.request.Request:
     )
 
 
-def chat(system: str, user: str, max_tokens: int, url: str = URL) -> Iterator[str]:
+def chat(
+    system: str,
+    user: str,
+    max_tokens: int,
+    url: str = URL,
+    turns: Sequence[tuple[str, str]] = (),
+) -> Iterator[str]:
     """Yield the answer piece by piece, as the model writes it.
+
+    `turns` are earlier messages, as pairs of the role ("user" or "assistant") and the text.
 
     Raises OSError when Ollama can't be reached or doesn't have the model.
     """
@@ -35,6 +43,7 @@ def chat(system: str, user: str, max_tokens: int, url: str = URL) -> Iterator[st
         "options": {"temperature": 0, "num_predict": max_tokens},
         "messages": [
             {"role": "system", "content": system},
+            *({"role": role, "content": text} for role, text in turns),
             {"role": "user", "content": user},
         ],
     }

@@ -6,6 +6,13 @@ The details behind the [README](../README.md): what I measured, and why things a
 
 [A few example questions](../src/assistant/route.py) of each kind are turned into vectors when the server starts. A new question goes to the kind it is closer to. This takes milliseconds, where asking the language model would take seconds, and it chose the expected library for 159 of 164 test questions. When the first library has nothing close to the question, Dot tries the other one.
 
+## Understanding follow-up questions
+
+"When was he born" can't be searched for. If there's an answer above it, the page sends that along, and the language model first [writes the question out in full](../src/assistant/followup.py): "when was Michelangelo born". The rest then works as for any other question, and the page shows how it was understood, with a button to ask it as a new question instead. The server itself remembers nothing.
+
+- **The examples are turns of a conversation.** As text in the instructions, the same kind of examples got 4 to 10 of my 12 "tune" follow-ups right. As turns, and only in the language of the question, 11 of 12. On 12 others it was 9, and all 10 questions on a new subject were left alone.
+- **Clear questions skip this step.** The model has to read a few hundred words for it, which takes several seconds on the server. A question with a name in it, and nothing like "it" or "there", goes straight to the search.
+
 ## Finding the pages in iFixit
 
 1. A small language model in [Ollama](https://ollama.com) [rewrites the question](../src/assistant/rewrite.py) as a short English query. "Mon Xperia XZ1 Compact ne vibre plus" becomes "Xperia XZ1 Compact vibration issue". If Ollama isn't running, the question is used as it is.

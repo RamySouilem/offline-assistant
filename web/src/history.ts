@@ -35,7 +35,7 @@ export function findAnswer(entries: Entry[], question: string): Entry | undefine
       entry.state === "done" &&
       entry.sources.length > 0 &&
       entry.rating !== "bad" &&
-      simplify(entry.question) === wanted,
+      simplify(entry.understood ?? entry.question) === wanted,
   );
 }
 

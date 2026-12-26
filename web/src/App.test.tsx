@@ -337,3 +337,49 @@ test.each(["not JSON", "{}", '[null, 1, {"question": "one"}]'])(
     expect(screen.queryByText("Earlier questions")).toBeNull();
   },
 );
+
+const bodyOf = (server: ReturnType<typeof fakeServer>) =>
+  JSON.parse(server.fetch.mock.calls[0]![1].body as string);
+
+test("sends the last answer with a follow-up, and shows how it was understood", async () => {
+  const user = await askAndAnswer("LG G5 battery", "Easy.");
+  let server = fakeServer();
+  await user.type(screen.getByLabelText(/want to know/), "how long?{Enter}");
+  const previous = { question: "LG G5 battery", answer: "Easy." };
+  expect(bodyOf(server)).toEqual({ question: "how long?", previous });
+  server.send({ type: "understanding" });
+  await screen.findByText("Working out what the question is about");
+  server.send({ type: "understood", question: "how long does an LG G5 battery take" });
+  await screen.findByText("how long does an LG G5 battery take");
+
+  server = fakeServer();
+  await user.click(screen.getByRole("button", { name: "Ask it as a new question" }));
+  expect(bodyOf(server)).toEqual({ question: "how long?" });
+  expect(screen.getAllByRole("heading", { name: "how long?" })).toHaveLength(1);
+  expect(screen.queryByText("how long does an LG G5 battery take")).toBeNull();
+});
+
+test("doesn't show an old answer when the same follow-up is about something else", async () => {
+  const user = await askAndAnswer("LG G5 battery", "Easy.");
+  for (const subject of ["LG G5", "Pixel 5"]) {
+    const server = fakeServer();
+    await user.type(screen.getByLabelText(/want to know/), "how long?{Enter}");
+    expect(server.fetch).toHaveBeenCalledTimes(1);
+    server.send(
+      { type: "understood", question: `how long does an ${subject} battery take` },
+      { type: "sources", sources },
+      { type: "text", text: `Answer for ${subject}.` },
+      { type: "done", cited: [] },
+    );
+    server.close();
+    await screen.findByText(`Answer for ${subject}.`);
+  }
+});
+
+test("a question after a reload doesn't point back to the history", async () => {
+  const user = await askAndAnswer("LG G5 battery", "Easy.");
+  reload();
+  const server = fakeServer();
+  await user.type(screen.getByLabelText(/want to know/), "how long?{Enter}");
+  expect(bodyOf(server)).toEqual({ question: "how long?" });
+});
