@@ -2,9 +2,9 @@
 
     python -m assistant.search "my laptop fan is loud" --data /mnt/data/rag
 
-Two searches run and their rankings are merged. The keyword search is best at
-exact names and model numbers. The vector search is best at everyday wording and
-at questions in other languages.
+The language model first turns the question into a short English query. Three
+searches run and their rankings are merged: keywords and vectors for the query,
+and vectors for the question as it was asked, in case the query got a name wrong.
 """
 
 import argparse
@@ -23,12 +23,15 @@ from lancedb.query import MultiMatchQuery
 from assistant.embed import Embedder
 from assistant.fusion import reciprocal_rank_fusion
 from assistant.index import KEYWORD_COLUMNS
+from assistant.rewrite import OLLAMA, rewrite
 
 LIBRARY = "ifixit_en_all_2025-12"
 KIWIX = "http://debian:8090"
 COLUMNS = ["path", "title", "heading", "text", "number"]
 # Results taken from each search before merging.
 CANDIDATES = 30
+# Lower than the usual 60, so first places count for more. Chosen on the "tune" questions.
+FUSION_K = 10
 
 
 @dataclass(frozen=True)
@@ -57,7 +60,26 @@ def vector_search(table: lancedb.table.Table, vector: np.ndarray, limit: int) ->
 
 
 def merge(rankings: Sequence[Sequence[Passage]], limit: int) -> list[Passage]:
-    return [passage for passage, _ in reciprocal_rank_fusion(rankings)[:limit]]
+    """The best passage of each page, so one long page can't fill the results."""
+    pages: dict[str, Passage] = {}
+    for passage, _ in reciprocal_rank_fusion(rankings, FUSION_K):
+        pages.setdefault(passage.path, passage)
+    return list(pages.values())[:limit]
+
+
+def all_searches(
+    table: lancedb.table.Table, embedder: Embedder, question: str, query: str
+) -> dict[str, list[Passage]]:
+    """The ranking of each search. The query is the question rewritten in English."""
+    rankings = {
+        "keywords": keyword_search(table, query, CANDIDATES),
+        "vectors": vector_search(table, embedder.query(query), CANDIDATES),
+    }
+    # Keywords of the original question are left out: in French they mostly match
+    # common words of the few French pages.
+    if query != question:
+        rankings["question"] = vector_search(table, embedder.query(question), CANDIDATES)
+    return rankings
 
 
 def _passages(rows: list[dict]) -> list[Passage]:
@@ -82,6 +104,7 @@ def main() -> None:
     parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
     parser.add_argument("--library", default=LIBRARY)
     parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
+    parser.add_argument("--ollama", default=OLLAMA)
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--threads", type=int, default=2, help="CPU threads")
     args = parser.parse_args()
@@ -90,24 +113,27 @@ def main() -> None:
     embedder = Embedder(args.data / "models", args.threads)
 
     start = time.perf_counter()
-    keywords = keyword_search(table, args.question, CANDIDATES)
-    keywords_done = time.perf_counter()
-    vectors = vector_search(table, embedder.query(args.question), CANDIDATES)
-    vectors_done = time.perf_counter()
+    try:
+        query = rewrite(args.question, args.ollama)
+    except OSError as error:
+        print(f"Searching without the language model: {error}", file=sys.stderr)
+        query = args.question
+    rewritten = time.perf_counter()
+    rankings = all_searches(table, embedder, args.question, query)
+    searched = time.perf_counter()
 
-    for place, passage in enumerate(merge([keywords, vectors], args.limit), 1):
+    print(f"Searched for: {query}\n")
+    for place, passage in enumerate(merge(list(rankings.values()), args.limit), 1):
         found_by = ", ".join(
             f"{name} #{ranking.index(passage) + 1}"
-            for name, ranking in (("keywords", keywords), ("vectors", vectors))
+            for name, ranking in rankings.items()
             if passage in ranking
         )
         print(f"{place}. {passage.title} - {passage.heading} ({found_by})")
         print(f"   {passage.url(args.kiwix, args.library)}")
         print(textwrap.indent(textwrap.shorten(passage.text, 200, placeholder=" ..."), "   "))
         print()
-    print(
-        f"Keywords {keywords_done - start:.2f} s, vectors {vectors_done - keywords_done:.2f} s",
-    )
+    print(f"Rewriting {rewritten - start:.1f} s, searching {searched - rewritten:.1f} s")
 
 
 if __name__ == "__main__":

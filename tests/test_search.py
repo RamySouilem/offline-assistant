@@ -33,6 +33,26 @@ def test_a_passage_found_by_both_searches_comes_first():
     assert search.merge([[a, b], [c, b]], limit=2)[0] == b
 
 
+def test_each_page_appears_once_with_its_best_passage():
+    intro, steps, other = (
+        Passage("a", "", "Introduction", "", 0),
+        Passage("a", "", "Steps", "", 1),
+        Passage("b", "", "", "", 0),
+    )
+    assert search.merge([[steps, intro, other]], limit=5) == [steps, other]
+
+
+def test_the_original_question_is_searched_only_when_it_was_rewritten(table):
+    class Vectors:
+        def query(self, text):
+            return np.ones(DIMENSIONS, np.float32)
+
+    same = search.all_searches(table, Vectors(), "Acme", "Acme")
+    assert list(same) == ["keywords", "vectors"]
+    rewritten = search.all_searches(table, Vectors(), "Mon Acme", "Acme")
+    assert list(rewritten) == ["keywords", "vectors", "question"]
+
+
 def test_link_keeps_the_special_characters_of_the_path():
     passage = Passage("Guide/HP+Envy+Fan/1", "", "", "", 0)
     assert passage.url("http://debian:8090", "ifixit") == (
@@ -52,7 +72,7 @@ def test_an_index_without_keywords_is_reported(tmp_path):
         search.open_library(tmp_path, "test")
 
 
-def test_prints_links_and_which_search_found_them(table, tmp_path, monkeypatch, capsys):
+def test_still_searches_when_ollama_is_down(table, tmp_path, monkeypatch, capsys):
     class QueryEmbedder:
         def __init__(self, model_dir, threads):
             pass
@@ -60,10 +80,15 @@ def test_prints_links_and_which_search_found_them(table, tmp_path, monkeypatch, 
         def query(self, text):
             return np.ones(DIMENSIONS, np.float32)
 
+    def no_ollama(question, ollama):
+        raise ConnectionRefusedError("connection refused")
+
     monkeypatch.setattr(search, "Embedder", QueryEmbedder)
+    monkeypatch.setattr(search, "rewrite", no_ollama)
     arguments = ["search", "Acme laptop", "--data", str(tmp_path), "--library", "test"]
     monkeypatch.setattr(sys, "argv", arguments)
     search.main()
-    output = capsys.readouterr().out
+    output, warning = capsys.readouterr()
+    assert "without the language model: connection refused" in warning
     assert "http://debian:8090/content/test/Device/Laptop" in output
     assert "keywords #1" in output

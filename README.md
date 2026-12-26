@@ -42,7 +42,13 @@ The test is small, so it only settles the first version. The speeds are from a n
 python -m assistant.search "my laptop fan is loud" --data /mnt/data/rag
 ```
 
-It prints the best passages with a link to each page in Kiwix, and shows which search found them. A keyword search and a vector search both run, and [reciprocal rank fusion](src/assistant/fusion.py) merges their rankings.
+It prints the best pages with a link to each in Kiwix, and shows which search found them.
+
+1. A small language model in [Ollama](https://ollama.com) [rewrites the question](src/assistant/rewrite.py) as a short English query. "Mon Xperia XZ1 Compact ne vibre plus" becomes "Xperia XZ1 Compact vibration issue".
+2. A keyword search and a vector search run on that query, and a second vector search on the original question.
+3. [Reciprocal rank fusion](src/assistant/fusion.py) merges the three rankings.
+
+If Ollama isn't running, it searches with the question as it is.
 
 The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
 
@@ -52,9 +58,18 @@ The keyword search runs on the passages rather than through Kiwix's own search. 
 python -m assistant.evaluate questions/ifixit.jsonl --data /mnt/data/rag
 ```
 
-[The questions](questions/ifixit.jsonl) are in English, French and Arabic, each with the page that answers it. The command shows how often that page is in the top 5 for the keyword search, the vector search and both together, and lists the questions that miss.
+[The questions](questions/ifixit.jsonl) are in English, French and Arabic, each with the page that answers it. The command shows how often that page is in the top 5 for each search and for the merged result, and lists the questions that miss.
 
-It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. Ten questions have no answer in the library, to test later that the assistant says so.
+It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. On the 36 "tune" questions, rewriting and showing each page once raised the score from 25 to 33 in the top 5:
+
+| | English | French | Arabic |
+|---|---|---|---|
+| Keywords and vectors for the question as asked | 16 of 20 | 5 of 9 | 4 of 7 |
+| With the rewriting | 18 of 20 | 8 of 9 | 7 of 7 |
+
+These settings were chosen on the same questions, so expect a slightly lower score on new ones.
+
+Ten questions have no answer in the library, to test later that the assistant says so.
 
 ## Development
 
