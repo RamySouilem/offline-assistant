@@ -46,6 +46,16 @@ It prints the best passages with a link to each page in Kiwix, and shows which s
 
 The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
 
+## Measuring the search
+
+```
+python -m assistant.evaluate questions/ifixit.jsonl --data /mnt/data/rag
+```
+
+[The questions](questions/ifixit.jsonl) are in English, French and Arabic, each with the page that answers it. The command shows how often that page is in the top 5 for the keyword search, the vector search and both together, and lists the questions that miss.
+
+It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. Ten questions have no answer in the library, to test later that the assistant says so.
+
 ## Development
 
 Needs Python 3.12 or newer.
