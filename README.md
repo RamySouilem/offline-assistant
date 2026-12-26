@@ -21,6 +21,7 @@ You can ask in English, French or Arabic, even though both libraries are only in
 - **Use what's already there.** Indexing all of Wikipedia would take this CPU weeks. Its file already has a keyword search, which is poor at ranking but good enough to suggest a dozen articles. Comparing only their passages put the right article in the first three for 26 of 30 [new questions](questions/wikipedia.jsonl), in a smaller Wikipedia file.
 - **A small model needs a small job.** Asked to translate repair steps, it turned "rubber feet" into "gloves". So Dot names the guide, the tools and the difficulty, and sends you to iFixit for the steps.
 - **A slow answer needs an honest wait.** An answer can take a minute on this hardware. The page shows the sources as soon as they're found, and which step is really running.
+- **Made-up questions only go so far.** Every answer has 👍 and 👎 buttons, so real questions can [become tests too](docs/how-it-works.md#learning-from-real-questions).
 
 Dot can still be wrong, so check the linked page, especially before you pick up a screwdriver.
 

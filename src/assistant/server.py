@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import AfterValidator, BaseModel, StringConstraints
 from starlette.types import Receive, Scope, Send
 
+from assistant import ratings
 from assistant.ask import cited, clean
 from assistant.libraries import Libraries, add_arguments, open_libraries
 
@@ -68,7 +69,12 @@ class EventStream(StreamingResponse):
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
 
-def create_app(libraries: Libraries, kiwix: str, web: Path | None = None) -> FastAPI:
+def create_app(
+    libraries: Libraries,
+    kiwix: str,
+    web: Path | None = None,
+    ratings_file: Path | None = None,
+) -> FastAPI:
     app = FastAPI(title="Offline assistant")
     # The CPU can only write one answer at a time. The others wait for their turn.
     turn = threading.Lock()
@@ -123,6 +129,8 @@ def create_app(libraries: Libraries, kiwix: str, web: Path | None = None) -> Fas
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    if ratings_file:
+        app.include_router(ratings.router(ratings_file))
     if web:
         app.mount("/", StaticFiles(directory=web, html=True))
     return app
@@ -132,11 +140,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Serve the web page.")
     add_arguments(parser)
     parser.add_argument("--web", type=Path, help="folder with the built web page")
+    parser.add_argument(
+        "--ratings", type=Path, help="file for the ratings (default: ratings.jsonl in --data)"
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
 
-    app = create_app(open_libraries(args), args.kiwix, args.web)
+    app = create_app(
+        open_libraries(args), args.kiwix, args.web, args.ratings or args.data / "ratings.jsonl"
+    )
     uvicorn.run(app, host=args.host, port=args.port)
 
 

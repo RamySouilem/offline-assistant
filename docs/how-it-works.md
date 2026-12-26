@@ -52,6 +52,19 @@ python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wi
 
 In `wikipedia_en_top_nopic_2026-12`, which holds the most read articles, that was 28 of the 30 "tune" questions and 26 of the 30 "test" questions. The full file has millions more articles to confuse the search with, so expect a lower score there.
 
+## Learning from real questions
+
+I made those test questions up, and real ones are messier. So every answer has 👍 and 👎 buttons. A rating is added to `ratings.jsonl` in the data folder (or the file given with `--ratings`), together with the question, the search query, the answer and its sources. Answers nobody rates aren't saved.
+
+```
+python -m assistant.ratings ~/dot-data/ratings.jsonl > my-questions.jsonl
+python -m assistant.evaluate my-questions.jsonl --data ~/dot-data
+```
+
+The first command turns each 👍 into a test question, with the cited pages as the right ones. About half go to "tune" and half to "test", decided by the text of the question, so none of them ever switches sides. A 👎 doesn't say which page would have been right, so those are listed with their answer and sources, to be looked up by hand.
+
+The 👍 questions are ones Dot already gets right, so they mostly guard against getting worse. The 👎 ones show where it can improve.
+
 ## Writing the answer
 
 The model gets passages from up to three pages and writes a few sentences, citing the pages by number. Wikipedia answers have their own instructions: start with the answer itself, and don't add anything from memory.
