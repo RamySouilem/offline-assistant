@@ -44,6 +44,7 @@ def test_reads_only_the_chosen_split(tmp_path):
 
 def run(monkeypatch, tmp_path, file):
     monkeypatch.setattr(evaluate, "Embedder", QueryEmbedder)
+    monkeypatch.setattr(evaluate, "rewrite", lambda question, ollama: question)
     arguments = ["evaluate", str(file), "--data", str(tmp_path), "--library", "test"]
     monkeypatch.setattr(sys, "argv", arguments)
     evaluate.main()
@@ -59,7 +60,7 @@ def test_reports_each_method_and_the_misses(archive, tmp_path, monkeypatch, caps
     )
     run(monkeypatch, tmp_path, file)
     output = capsys.readouterr().out
-    assert "Missed (keywords -, vectors -, both -): zebra" in output
+    assert "Missed (keywords -, vectors -, question -, merged -): zebra" in output
     assert "keywords  top 5: 1/2" in output
     assert "\nfr\n" in output
 

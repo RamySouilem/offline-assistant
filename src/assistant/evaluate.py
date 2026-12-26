@@ -9,20 +9,14 @@ checking the final choice, so they must not influence it.
 
 import argparse
 import json
+from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from assistant.embed import Embedder
-from assistant.search import (
-    CANDIDATES,
-    LIBRARY,
-    Passage,
-    keyword_search,
-    merge,
-    open_library,
-    vector_search,
-)
+from assistant.rewrite import OLLAMA, rewrite
+from assistant.search import CANDIDATES, LIBRARY, Passage, all_searches, merge, open_library
 
 # The answer step can only give the model a few passages, so lower places don't help.
 TOP = 5
@@ -64,6 +58,7 @@ def main() -> None:
     parser.add_argument("questions", type=Path)
     parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
     parser.add_argument("--library", default=LIBRARY)
+    parser.add_argument("--ollama", default=OLLAMA)
     parser.add_argument("--split", choices=["tune", "test"], default="tune")
     parser.add_argument("--threads", type=int, default=2, help="CPU threads")
     args = parser.parse_args()
@@ -75,17 +70,22 @@ def main() -> None:
     table = open_library(args.data, args.library)
     embedder = Embedder(args.data / "models", args.threads)
 
-    places: dict[str, list[int | None]] = {"keywords": [], "vectors": [], "both": []}
+    places: dict[str, list[int | None]] = defaultdict(list)
     for question in questions:
-        keywords = keyword_search(table, question.text, CANDIDATES)
-        vectors = vector_search(table, embedder.query(question.text), CANDIDATES)
-        both = merge([keywords, vectors], CANDIDATES)
-        for method, results in zip(places, (keywords, vectors, both), strict=True):
+        # Fails without Ollama: scores without the rewriting would be misleading.
+        query = rewrite(question.text, args.ollama)
+        rankings = all_searches(table, embedder, question.text, query)
+        rankings.setdefault("question", rankings["vectors"])
+        rankings["merged"] = merge(list(rankings.values()), CANDIDATES)
+        for method, results in rankings.items():
             places[method].append(place(results, question.paths))
-        if (places["both"][-1] or TOP + 1) > TOP:
+        if (places["merged"][-1] or TOP + 1) > TOP:
             found = ", ".join(f"{method} {ranks[-1] or '-'}" for method, ranks in places.items())
             print(f"Missed ({found}): {question.text}")
-            print(f"  wanted {min(question.paths)}, got {both[0].path if both else 'nothing'}")
+            print(f"  searched for: {query}")
+            print(f"  wanted: {min(question.paths)}")
+            for passage in rankings["merged"][:TOP]:
+                print(f"  got: {passage.path}")
 
     for language in ["all", *sorted({q.language for q in questions})]:
         print(f"\n{language}")
