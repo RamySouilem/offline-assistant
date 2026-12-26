@@ -5,6 +5,7 @@ import { Balloon } from "./Balloon";
 import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
 import { Logo } from "./Logo";
 import { PhoneDrawing } from "./PhoneDrawing";
+import { ThemeSwitch } from "./ThemeSwitch";
 
 /** The server shortens longer questions. */
 const MAX_QUESTION = 500;
@@ -94,6 +95,7 @@ export function App() {
       <header>
         <Logo />
         <p>Repair answers from iFixit, offline</p>
+        <ThemeSwitch />
       </header>
       <main className={asked ? "asked" : "start"}>
         <form onSubmit={onSubmit}>

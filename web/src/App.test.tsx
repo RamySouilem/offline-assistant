@@ -158,3 +158,14 @@ test("says when a pasted question will be shortened", async () => {
   await user.paste("word ".repeat(200));
   expect(screen.getByText(/first 500 characters/)).toBeTruthy();
 });
+
+test("is dark until light is chosen, and remembers the choice", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(screen.getByRole("button", { name: "Light mode" }));
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(localStorage.getItem("theme")).toBe("light");
+  await user.click(screen.getByRole("button", { name: "Dark mode" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(localStorage.getItem("theme")).toBe("dark");
+});
