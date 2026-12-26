@@ -15,6 +15,7 @@ from pathlib import Path
 import lancedb
 
 from assistant import ollama
+from assistant.device import same_device
 from assistant.embed import Embedder
 from assistant.language import detect
 from assistant.rewrite import rewrite
@@ -43,8 +44,13 @@ You answer questions using only the numbered sources from a repair library.
 - Use only what the sources say. Keep part names, tools and model numbers in English.
 - For a repair, don't retell the steps. Say which guide fits, the tools, the difficulty, \
 the time and any warning. The reader will follow the guide itself, which has pictures.
-- If the sources are about another device than the one in the question, say so first.
+{device}
 - If the sources don't answer the question, say only that the library doesn't answer it."""
+
+OTHER_DEVICE = (
+    "- If the sources are about another device than the one in the question, say so first."
+)
+SAME_DEVICE = "- Source [1] is about the device in the question."
 
 
 @dataclass(frozen=True)
@@ -102,14 +108,26 @@ def user_message(question: str, sources: Sequence[Source]) -> str:
     return "\n\n".join([*blocks, f"Question: {question}"])
 
 
-def instructions(question: str) -> str:
+def instructions(question: str, device: str = OTHER_DEVICE) -> str:
     """The instructions, naming the language of the question.
 
     Told only to use "the language of the question", the model answered about half of the
     very short French and Arabic questions in English. Naming the language after the
     question fixed that too, but the model then missed guides that were in the sources.
     """
-    return PROMPT.format(language=detect(question) or "the language of the question")
+    language = detect(question) or "the language of the question"
+    return PROMPT.format(language=language, device=device)
+
+
+def messages(question: str, query: str, sources: Sequence[Source]) -> tuple[str, str]:
+    """The instructions, and the sources with the question.
+
+    When the first page is about the right device, the model reads only that one. Pages
+    about other devices made it say that there is no guide, and take longer to answer.
+    """
+    if same_device(sources[0].page.title, query):
+        return instructions(question, SAME_DEVICE), user_message(question, sources[:1])
+    return instructions(question), user_message(question, sources)
 
 
 def cited(answer: str) -> set[int]:
@@ -136,10 +154,8 @@ class Assistant:
             return []
         return gather(self._table, merge(list(rankings.values()), SOURCES))
 
-    def answer(self, question: str, sources: Sequence[Source]) -> Iterator[str]:
-        return ollama.chat(
-            instructions(question), user_message(question, sources), MAX_TOKENS, self._url
-        )
+    def answer(self, question: str, query: str, sources: Sequence[Source]) -> Iterator[str]:
+        return ollama.chat(*messages(question, query, sources), MAX_TOKENS, self._url)
 
 
 def main() -> None:
@@ -158,12 +174,13 @@ def main() -> None:
     question = clean(args.question)
     start = time.perf_counter()
     try:
-        sources = assistant.find(question, assistant.rephrase(question))
+        query = assistant.rephrase(question)
+        sources = assistant.find(question, query)
         if not sources:
             print(NOT_FOUND)
             return
         answer, first_word = "", 0.0
-        for part in assistant.answer(question, sources):
+        for part in assistant.answer(question, query, sources):
             first_word = first_word or time.perf_counter() - start
             answer += part
             print(part, end="", flush=True)

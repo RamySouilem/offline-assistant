@@ -54,6 +54,20 @@ def test_the_instructions_name_the_language_of_the_question():
     assert "in the language of the question." in ask.instructions("LG G5")
 
 
+def test_the_model_reads_only_the_page_about_the_right_device():
+    sources = [
+        ask.Source(Passage("a", "LG G5 Battery Replacement", "Steps", "right", 0), ["right"]),
+        ask.Source(Passage("b", "LG G6 Battery Replacement", "Steps", "wrong", 0), ["wrong"]),
+    ]
+    system, user = ask.messages("batterie LG G5", "LG G5 battery replacement", sources)
+    assert ask.SAME_DEVICE in system and ask.OTHER_DEVICE not in system
+    assert "right" in user and "wrong" not in user
+    # No guide for this one: the model sees everything and has to say so.
+    system, user = ask.messages("batterie LG G4", "LG G4 battery replacement", sources)
+    assert ask.OTHER_DEVICE in system and ask.SAME_DEVICE not in system
+    assert "right" in user and "wrong" in user
+
+
 def test_the_longest_message_fits_the_context_of_the_model():
     # Ollama drops the start of longer prompts without a warning. 4096 tokens are set
     # on the server, and Arabic questions and English text take up to 3 per word.

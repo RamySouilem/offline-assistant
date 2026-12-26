@@ -48,6 +48,7 @@ The model gets passages from the three best pages and writes a few sentences, ci
 
 - **It doesn't retell repair steps.** It names the guide, the tools, the difficulty and the time, and links to the guide with its pictures. In tests, the 2B model mistranslated steps into French and Arabic, for example "rubber feet" as "gloves".
 - **It can say that it doesn't know.** If no passage is close to the question, the model isn't asked at all. Otherwise it's told to say when the pages don't answer.
+- **It reads one page when that's enough.** The 2B model often said that a guide was missing when it was the first source, because the other two were about other devices. Now [the names are compared in code](../src/assistant/device.py). If the first page is about the device in the question, the model reads only that page, and otherwise it still gets all three. On 54 questions that I kept out of the tuning, all with the right guide first, wrong "no guide" answers went from 10 to 3. What's left is mostly symptoms: asked about a crackling speaker, it can say that the guide only covers replacing it.
 - **It can still be wrong.** Check the linked page before a repair.
 
 ## The web page
