@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Source } from "./api";
 import { Balloon } from "./Balloon";
 import { type Entry, isFinished } from "./entry";
+import { RatingButtons } from "./RatingButtons";
 import LatticeLoader from "./react-bits/LatticeLoader";
 
 const STEPS = ["Rephrase", "Search", "Read", "Write"];
@@ -120,6 +121,7 @@ export function Answer({ entry, onToggle, onStop, onAskAgain }: Props) {
         {entry.state === "done" && !notFound && (
           <p>Answers can contain mistakes. Check the guide before a repair.</p>
         )}
+        {entry.state === "done" && <RatingButtons entry={entry} />}
       </footer>
       {leader && (
         <svg className="leader-line" aria-hidden="true">
