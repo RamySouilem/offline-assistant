@@ -16,6 +16,7 @@ import lancedb
 
 from assistant import ollama
 from assistant.embed import Embedder
+from assistant.language import detect
 from assistant.rewrite import rewrite
 from assistant.search import COLUMNS, KIWIX, LIBRARY, Passage, all_searches, merge, open_library
 
@@ -37,7 +38,7 @@ NOT_FOUND = "I couldn't find anything about this in the library."
 PROMPT = """\
 You answer questions using only the numbered sources from a repair library.
 
-- Write 2 to 4 short sentences of plain text, in the language of the question.
+- Write 2 to 4 short sentences of plain text, in {language}.
 - Put the number of the source after each fact, like [1].
 - Use only what the sources say. Keep part names, tools and model numbers in English.
 - For a repair, don't retell the steps. Say which guide fits, the tools, the difficulty, \
@@ -101,6 +102,16 @@ def user_message(question: str, sources: Sequence[Source]) -> str:
     return "\n\n".join([*blocks, f"Question: {question}"])
 
 
+def instructions(question: str) -> str:
+    """The instructions, naming the language of the question.
+
+    Told only to use "the language of the question", the model answered about half of the
+    very short French and Arabic questions in English. Naming the language after the
+    question fixed that too, but the model then missed guides that were in the sources.
+    """
+    return PROMPT.format(language=detect(question) or "the language of the question")
+
+
 def cited(answer: str) -> set[int]:
     """Source numbers in the answer: [1], [2, 3] or [1][2], also with Arabic digits."""
     groups = re.findall(r"\[([\d,،\s]+)\]", answer)
@@ -126,7 +137,9 @@ class Assistant:
         return gather(self._table, merge(list(rankings.values()), SOURCES))
 
     def answer(self, question: str, sources: Sequence[Source]) -> Iterator[str]:
-        return ollama.chat(PROMPT, user_message(question, sources), MAX_TOKENS, self._url)
+        return ollama.chat(
+            instructions(question), user_message(question, sources), MAX_TOKENS, self._url
+        )
 
 
 def main() -> None:
