@@ -50,7 +50,12 @@ For Wikipedia, add the file. Here the right article has to be in the first three
 python -m assistant.evaluate questions/wikipedia.jsonl --data /mnt/data/rag --wikipedia FILE
 ```
 
-In `wikipedia_en_top_nopic_2026-12`, which holds only the 50,000 or so most important articles, that was 28 of the 30 "tune" questions and 26 of the 30 "test" questions. The full file has millions more articles to confuse the search with, so expect a lower score there.
+| English Wikipedia file | Tune | Test |
+|---|---|---|
+| About 50,000 articles (`top_nopic`) | 28 of 30 | 26 of 30 |
+| About a million articles (`top1m_nopic`) | 28 of 30 | 26 of 30 |
+
+I also tried turning the introductions of the 50,000 most important articles into vectors, to propose more articles. In the larger file that only raised the total from 54 to 56 of the 60 questions, and doing it for every article would keep this CPU busy for about three days. Most of the misses come from a wrong query or from a similar title winning, which it doesn't fix.
 
 ## Learning from real questions
 
