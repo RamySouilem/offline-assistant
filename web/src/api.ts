@@ -36,3 +36,23 @@ export async function* ask(question: string, signal: AbortSignal): AsyncGenerato
     }
   }
 }
+
+export type Rating = "good" | "bad";
+
+export type RatedAnswer = {
+  question: string;
+  query: string;
+  answer: string;
+  sources: Source[];
+  cited: number[];
+};
+
+/** Saves the rating with the whole answer. Null takes an earlier rating back. */
+export async function rate(id: string, rating: Rating | null, answer: RatedAnswer): Promise<void> {
+  const response = await fetch(`/api/ratings/${id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rating, ...answer }),
+  });
+  if (!response.ok) throw new Error(`The server answered with status ${response.status}.`);
+}

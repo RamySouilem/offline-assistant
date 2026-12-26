@@ -126,6 +126,22 @@ def test_serves_the_page_next_to_the_api(assistant, tmp_path):
     assert client.get("/api/health").json() == {"status": "ok"}
 
 
+def test_saves_ratings_next_to_the_page(assistant, tmp_path):
+    (tmp_path / "index.html").write_text("<h1>Ask</h1>")
+    file = tmp_path / "ratings.jsonl"
+    client = TestClient(create_app(assistant, "http://kiwix", "ifixit", tmp_path, file))
+    body = {
+        "rating": "good",
+        "question": "q",
+        "query": "",
+        "answer": "",
+        "sources": [],
+        "cited": [],
+    }
+    assert client.put(f"/api/ratings/{'a' * 32}", json=body).status_code == 204
+    assert json.loads(file.read_text())["question"] == "q"
+
+
 def test_leaving_halfway_makes_room_for_the_next_question(assistant):
     left = threading.Event()
 

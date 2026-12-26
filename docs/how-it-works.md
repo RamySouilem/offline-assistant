@@ -29,6 +29,19 @@ These settings were chosen on the same questions. On the 36 "test" questions, th
 
 Ten questions have no answer in the library, to test later that the assistant says so.
 
+## Learning from real questions
+
+I made those test questions up, and real ones are messier. So every answer has 👍 and 👎 buttons. A rating is added to `ratings.jsonl` in the data folder (or the file given with `--ratings`), together with the question, the search query, the answer and its sources. Answers nobody rates aren't saved.
+
+```
+python -m assistant.ratings ~/dot-data/ratings.jsonl > my-questions.jsonl
+python -m assistant.evaluate my-questions.jsonl --data ~/dot-data
+```
+
+The first command turns each 👍 into a test question, with the cited pages as the right ones. About half go to "tune" and half to "test", decided by the text of the question, so none of them ever switches sides. A 👎 doesn't say which page would have been right, so those are listed with their answer and sources, to be looked up by hand.
+
+The 👍 questions are ones Dot already gets right, so they mostly guard against getting worse. The 👎 ones show where it can improve.
+
 ## Writing the answer
 
 The model gets passages from the three best pages and writes a few sentences, citing the pages by number.

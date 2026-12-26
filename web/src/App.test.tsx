@@ -169,3 +169,57 @@ test("is dark until light is chosen, and remembers the choice", async () => {
   expect(document.documentElement.dataset.theme).toBe("dark");
   expect(localStorage.getItem("theme")).toBe("dark");
 });
+
+test("saves a rating with the answer, changes it and takes it back", async () => {
+  const server = fakeServer();
+  const user = await askQuestion("LG G5 battery");
+  server.send({ type: "searching", query: "LG G5 battery replacement", passages: 7 });
+  server.send({ type: "sources", sources }, { type: "text", text: "Pull it out [1]." });
+  await screen.findByText(/Pull it out/);
+  expect(screen.queryByRole("button", { name: "Good answer" })).toBeNull();
+  server.send({ type: "done", cited: [1] });
+  server.close();
+
+  const saved: [string, unknown][] = [];
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    saved.push([url, JSON.parse(options.body as string)]);
+    return new Response(null, { status: 204 });
+  });
+  const good = await screen.findByRole("button", { name: "Good answer" });
+  const bad = screen.getByRole("button", { name: "Bad answer" });
+  await user.click(good);
+  await screen.findByText(/^Saved/);
+  expect(good.getAttribute("aria-pressed")).toBe("true");
+  await user.click(bad);
+  await screen.findByText(/^Saved/);
+  expect(good.getAttribute("aria-pressed")).toBe("false");
+  await user.click(bad);
+  await screen.findByText("Rating removed.");
+
+  const answer = {
+    question: "LG G5 battery",
+    query: "LG G5 battery replacement",
+    answer: "Pull it out [1].",
+    sources,
+    cited: [1],
+  };
+  expect(saved.map(([, body]) => body)).toEqual([
+    { rating: "good", ...answer },
+    { rating: "bad", ...answer },
+    { rating: null, ...answer },
+  ]);
+  expect(new Set(saved.map(([url]) => url)).size).toBe(1);
+  expect(saved[0]![0]).toMatch(/^\/api\/ratings\/[0-9a-f]{32}$/);
+});
+
+test("says when a rating couldn't be saved, and doesn't show it as saved", async () => {
+  const server = fakeServer();
+  const user = await askQuestion("boil an egg");
+  server.send({ type: "sources", sources: [] }, { type: "done", cited: [] });
+  server.close();
+  const bad = await screen.findByRole("button", { name: "Bad answer" });
+  fakeServer(500);
+  await user.click(bad);
+  await screen.findByText(/couldn't be saved/);
+  expect(bad.getAttribute("aria-pressed")).toBe("false");
+});

@@ -16,6 +16,7 @@ COPY --from=web /web/dist web/
 ENV MALLOC_ARENA_MAX=2 \
     MALLOC_TRIM_THRESHOLD_=1000000 \
     MALLOC_MMAP_THRESHOLD_=1000000 \
-    HF_HUB_OFFLINE=1
+    HF_HUB_OFFLINE=1 \
+    ORT_DISABLE_TELEMETRY=1
 USER 1000
 CMD ["python", "-m", "assistant.server", "--data", "/data", "--web", "web"]
