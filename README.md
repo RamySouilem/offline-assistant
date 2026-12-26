@@ -16,7 +16,7 @@ You can ask in English, French or Arabic, even though the library itself is only
 
 ## What I learned
 
-- **Measure before tuning.** I wrote [82 test questions](questions/ifixit.jsonl) first. Rewriting the question and showing each page only once took the right page into the top 5 for 33 questions out of 36, up from 25. On the 36 I had set aside for the end, it was 31.
+- **Measure before tuning.** I wrote [82 test questions](questions/ifixit.jsonl) first. Rewriting the question and showing each page only once took the right page into the top 5 for 32 questions out of 36, up from 25. On the 36 I had set aside for the end, it was 31.
 - **A small model needs a small job.** Asked to translate repair steps, it turned "rubber feet" into "gloves". So Dot names the guide, the tools and the difficulty, and sends you to iFixit for the steps.
 - **A slow answer needs an honest wait.** An answer can take a minute on this hardware. The page shows the sources as soon as they're found, and which step is really running.
 

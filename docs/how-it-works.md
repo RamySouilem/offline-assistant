@@ -18,14 +18,14 @@ python -m assistant.evaluate questions/ifixit.jsonl --data /mnt/data/rag
 
 [The questions](../questions/ifixit.jsonl) are in English, French and Arabic, each with the page that answers it. The command shows how often that page is in the top 5 for each search and for the merged result, and lists the questions that miss.
 
-It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. On the 36 "tune" questions, rewriting and showing each page once raised the score from 25 to 33 in the top 5:
+It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. On the 36 "tune" questions, rewriting and showing each page once raised the score from 25 to 32 in the top 5:
 
 | | English | French | Arabic |
 |---|---|---|---|
 | Keywords and vectors for the question as asked | 16 of 20 | 5 of 9 | 4 of 7 |
-| With the rewriting | 18 of 20 | 8 of 9 | 7 of 7 |
+| With the rewriting | 17 of 20 | 8 of 9 | 7 of 7 |
 
-These settings were chosen on the same questions, so expect a slightly lower score on new ones.
+These settings were chosen on the same questions. On the 36 "test" questions, the score was 31.
 
 Ten questions have no answer in the library, to test later that the assistant says so.
 
