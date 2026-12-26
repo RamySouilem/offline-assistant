@@ -16,7 +16,7 @@ from pathlib import Path
 import lancedb
 import pyarrow as pa
 import pyarrow.compute as pc
-from lancedb.index import FTS
+from lancedb.index import FTS, IvfSq
 from libzim.reader import Archive
 
 from assistant.chunk import Chunk, chunk_page
@@ -29,6 +29,9 @@ LOG_SECONDS = 60
 # Member profiles: more than half of iFixit's pages, with nothing to answer from.
 SKIP = ("User/",)
 KEYWORD_COLUMNS = ["title", "text"]
+# Smaller tables are searched directly.
+VECTOR_INDEX_ROWS = 10_000
+PARTITIONS = 64
 
 SCHEMA = pa.schema(
     [
@@ -85,7 +88,8 @@ def build(archive: Archive, table: lancedb.table.Table, embedder: Embedder) -> N
             progress.log(page.path)
     _save(table, embedder, waiting)
     _index_keywords(table)
-    # Merges the many small saves into a few files, and adds new rows to the keyword index.
+    _index_vectors(table)
+    # Merges the many small saves into a few files, and adds new rows to the indexes.
     table.optimize()
     print(f"Done: {table.count_rows():,} passages.", flush=True)
 
@@ -121,8 +125,23 @@ def _save(table: lancedb.table.Table, embedder: Embedder, pages: list[IndexedPag
     return len(rows)
 
 
+def indexed_columns(table: lancedb.table.Table) -> set[str]:
+    return {column for index in table.list_indices() for column in index.columns}
+
+
+def _index_vectors(table: lancedb.table.Table) -> None:
+    """Store 8-bit copies of the vectors, a quarter of the size.
+
+    Without them every question reads all the full vectors, which briefly takes
+    750 MB of memory for iFixit.
+    """
+    if table.count_rows() >= VECTOR_INDEX_ROWS and "vector" not in indexed_columns(table):
+        print("Indexing the vectors.", flush=True)
+        table.create_index("vector", config=IvfSq(distance_type="dot", num_partitions=PARTITIONS))
+
+
 def _index_keywords(table: lancedb.table.Table) -> None:
-    indexed = {column for index in table.list_indices() for column in index.columns}
+    indexed = indexed_columns(table)
     for column in KEYWORD_COLUMNS:
         if column not in indexed:
             print(f"Indexing the words of every {column}.", flush=True)

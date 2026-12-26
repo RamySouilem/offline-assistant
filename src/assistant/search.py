@@ -23,7 +23,7 @@ from lancedb.query import MultiMatchQuery
 from assistant import ollama
 from assistant.embed import Embedder
 from assistant.fusion import reciprocal_rank_fusion
-from assistant.index import KEYWORD_COLUMNS
+from assistant.index import KEYWORD_COLUMNS, PARTITIONS, indexed_columns
 from assistant.rewrite import rewrite
 
 LIBRARY = "ifixit_en_all_2025-12"
@@ -57,9 +57,13 @@ def keyword_search(table: lancedb.table.Table, question: str, limit: int) -> lis
 
 
 def vector_search(table: lancedb.table.Table, vector: np.ndarray, limit: int) -> list[Passage]:
-    """Compares the question with every passage. For iFixit that takes under a second."""
+    """Compares the question with every passage, using the 8-bit vectors when there are any.
+
+    The best candidates are then compared again with their full vectors. In a test with
+    332,000 vectors, that gave the same 30 results as comparing the full vectors only.
+    """
     search = table.search(vector).distance_type("dot").select([*COLUMNS, "_distance"])
-    rows = search.limit(limit).to_list()
+    rows = search.nprobes(PARTITIONS).refine_factor(3).limit(limit).to_list()
     return [
         replace(passage, distance=row["_distance"])
         for passage, row in zip(_passages(rows), rows, strict=True)
@@ -99,8 +103,7 @@ def open_library(data: Path, library: str) -> lancedb.table.Table:
     if not (folder / f"{library}.lance").is_dir():
         sys.exit(f"No index for {library} in {folder}. Build it with assistant.index first.")
     table = lancedb.connect(folder).open_table(library)
-    indexed = {column for index in table.list_indices() for column in index.columns}
-    if not indexed.issuperset(KEYWORD_COLUMNS):
+    if not indexed_columns(table).issuperset(KEYWORD_COLUMNS):
         sys.exit("The keyword index is missing. Run assistant.index again to add it.")
     return table
 

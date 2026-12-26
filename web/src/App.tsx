@@ -1,0 +1,170 @@
+import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { ask } from "./api";
+import { Answer } from "./Answer";
+import { Balloon } from "./Balloon";
+import { type Entry, applyEvent, isFinished, newEntry } from "./entry";
+import { Logo } from "./Logo";
+import { PhoneDrawing } from "./PhoneDrawing";
+import { ThemeSwitch } from "./ThemeSwitch";
+
+/** The server shortens longer questions. */
+const MAX_QUESTION = 500;
+
+/** Each one is about the part with the same number in the drawing. */
+const EXAMPLES = [
+  "How do I replace the battery of an LG G5?",
+  "Mon Xperia XZ1 Compact ne vibre plus",
+  "الكاميرا الأمامية في سامسونج جالاكسي S23 لا تعمل",
+];
+
+export function App() {
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [question, setQuestion] = useState("");
+  const running = useRef(new Map<number, AbortController>());
+  const [part, setPart] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controllers = running.current;
+    return () => controllers.forEach((controller) => controller.abort());
+  }, []);
+
+  function update(id: number, event: Parameters<typeof applyEvent>[1]) {
+    setEntries((all) => all.map((entry) => (entry.id === id ? applyEvent(entry, event) : entry)));
+  }
+
+  /** The question appears at once, before the server has answered. */
+  async function submit(text: string, replacedId?: number) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const entry = newEntry(trimmed);
+    const controller = new AbortController();
+    running.current.set(entry.id, controller);
+    setEntries((all) => [
+      entry,
+      // Earlier answers fold away. One that is still being written stays open.
+      ...all
+        .filter(({ id }) => id !== replacedId)
+        .map((earlier) => (isFinished(earlier) ? { ...earlier, open: false } : earlier)),
+    ]);
+    try {
+      let finished = false;
+      for await (const event of ask(trimmed, controller.signal)) {
+        update(entry.id, event);
+        finished = event.type === "done" || event.type === "error";
+      }
+      if (!finished) throw new Error("The connection closed before the answer was complete.");
+    } catch (error) {
+      if (controller.signal.aborted) {
+        update(entry.id, { type: "stopped" });
+      } else {
+        const message = error instanceof Error ? error.message : String(error);
+        update(entry.id, { type: "error", message });
+      }
+    } finally {
+      running.current.delete(entry.id);
+    }
+  }
+
+  function submitTyped() {
+    void submit(question);
+    setQuestion("");
+  }
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    submitTyped();
+  }
+
+  function toggle(id: number) {
+    setEntries((all) =>
+      all.map((entry) => (entry.id === id ? { ...entry, open: !entry.open } : entry)),
+    );
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submitTyped();
+    }
+  }
+
+  const asked = entries.length > 0;
+  const tooLong = question.trim().length > MAX_QUESTION;
+  return (
+    <>
+      <header>
+        <Logo />
+        <p>Repair answers from iFixit, offline</p>
+        <ThemeSwitch />
+      </header>
+      <main className={asked ? "asked" : "start"}>
+        <form onSubmit={onSubmit}>
+          <h1>
+            <label htmlFor="question">
+              {asked ? "What else needs fixing?" : "What needs fixing?"}
+            </label>
+          </h1>
+          <div className="field">
+            <textarea
+              id="question"
+              dir="auto"
+              rows={2}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={onKeyDown}
+              aria-describedby="hint"
+            />
+            <button type="submit" disabled={!question.trim()}>
+              Ask
+            </button>
+          </div>
+          <p id="hint">
+            {tooLong
+              ? `Only the first ${MAX_QUESTION} characters will be used.`
+              : asked
+                ? "Dot doesn't remember earlier questions, so name the brand and model again."
+                : "Name the brand and model."}
+          </p>
+        </form>
+
+        {!asked && (
+          <>
+            <ol className="examples" aria-label="Examples">
+              {EXAMPLES.map((example, index) => (
+                <li key={example}>
+                  <button
+                    type="button"
+                    className={part === index + 1 ? "active" : undefined}
+                    onClick={() => void submit(example)}
+                    onPointerEnter={() => setPart(index + 1)}
+                    onPointerLeave={() => setPart(null)}
+                    onFocus={() => setPart(index + 1)}
+                    onBlur={() => setPart(null)}
+                  >
+                    <Balloon number={index + 1} filled />
+                    <span dir="auto">{example}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <PhoneDrawing
+              active={part}
+              onActive={setPart}
+              onPick={(number) => void submit(EXAMPLES[number - 1]!)}
+            />
+          </>
+        )}
+
+        {entries.map((entry) => (
+          <Answer
+            key={entry.id}
+            entry={entry}
+            onToggle={() => toggle(entry.id)}
+            onStop={() => running.current.get(entry.id)?.abort()}
+            onAskAgain={() => void submit(entry.question, entry.id)}
+          />
+        ))}
+      </main>
+    </>
+  );
+}

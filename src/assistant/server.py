@@ -1,0 +1,144 @@
+"""The web page and the API behind it.
+
+    python -m assistant.server --data /mnt/data/rag --web web/dist
+
+There is no login, so it only listens on this machine by default. Tailscale makes
+it reachable from the household's own devices.
+"""
+
+import argparse
+import asyncio
+import json
+import threading
+from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
+from typing import Annotated
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import AfterValidator, BaseModel, StringConstraints
+from starlette.types import Receive, Scope, Send
+
+from assistant import ollama
+from assistant.ask import Assistant, cited, clean
+from assistant.embed import Embedder
+from assistant.search import KIWIX, LIBRARY, open_library
+
+PORT = 8100
+
+
+class Ask(BaseModel):
+    # Long texts are shortened. The limit only keeps out whole files.
+    question: Annotated[
+        str,
+        StringConstraints(max_length=20_000),
+        AfterValidator(clean),
+        StringConstraints(min_length=1),
+    ]
+
+
+class EventStream(StreamingResponse):
+    """Sends events as JSON lines while a thread produces them.
+
+    When the reader leaves, `stopped` is set and the thread ends at its next event.
+    Without it, an abandoned answer would keep everyone else waiting.
+    """
+
+    def __init__(self, events: Iterator[dict], stopped: threading.Event):
+        self._events, self._stopped = events, stopped
+        super().__init__(self._lines(), media_type="application/x-ndjson")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self._stopped.set()
+
+    async def _lines(self) -> AsyncIterator[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+        def produce() -> None:
+            for event in self._events:
+                loop.call_soon_threadsafe(queue.put_nowait, event)
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        threading.Thread(target=produce, daemon=True).start()
+        while (event := await queue.get()) is not None:
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+
+
+def create_app(assistant: Assistant, kiwix: str, library: str, web: Path | None = None) -> FastAPI:
+    app = FastAPI(title="Offline assistant")
+    # The CPU can only write one answer at a time. The others wait for their turn.
+    turn = threading.Lock()
+
+    def events(question: str, stopped: threading.Event) -> Iterator[dict]:
+        if turn.locked():
+            yield {"type": "waiting"}
+        with turn:
+            if stopped.is_set():
+                return
+            try:
+                yield {"type": "rephrasing"}
+                query = assistant.rephrase(question)
+                if stopped.is_set():
+                    return
+                yield {"type": "searching", "query": query, "passages": assistant.passages}
+                sources = assistant.find(question, query)
+                yield {
+                    "type": "sources",
+                    "sources": [
+                        {"title": source.page.title, "url": source.page.url(kiwix, library)}
+                        for source in sources
+                    ],
+                }
+                if stopped.is_set():
+                    return
+                answer = ""
+                for text in assistant.answer(question, sources) if sources else ():
+                    if stopped.is_set():
+                        return  # closes the connection to Ollama, which stops writing
+                    answer += text
+                    yield {"type": "text", "text": text}
+                yield {"type": "done", "cited": sorted(cited(answer))}
+            except OSError as error:
+                yield {"type": "error", "message": f"The language model isn't available: {error}"}
+
+    @app.post("/api/ask")
+    async def ask(body: Ask) -> EventStream:
+        """One JSON object per line, sent as soon as each part is ready."""
+        stopped = threading.Event()
+        return EventStream(events(body.question, stopped), stopped)
+
+    @app.get("/api/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    if web:
+        app.mount("/", StaticFiles(directory=web, html=True))
+    return app
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Serve the web page.")
+    parser.add_argument("--data", type=Path, required=True, help="folder with the index and model")
+    parser.add_argument("--web", type=Path, help="folder with the built web page")
+    parser.add_argument("--library", default=LIBRARY)
+    parser.add_argument("--kiwix", default=KIWIX, help="address used in the links")
+    parser.add_argument("--ollama", default=ollama.URL)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--threads", type=int, default=2, help="CPU threads")
+    args = parser.parse_args()
+
+    table = open_library(args.data, args.library)
+    embedder = Embedder(args.data / "models", args.threads)
+    app = create_app(Assistant(table, embedder, args.ollama), args.kiwix, args.library, args.web)
+    uvicorn.run(app, host=args.host, port=args.port)
+
+
+if __name__ == "__main__":
+    main()

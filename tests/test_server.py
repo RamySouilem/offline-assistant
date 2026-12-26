@@ -1,0 +1,157 @@
+import json
+import threading
+import time
+
+import httpx
+import pytest
+import uvicorn
+from fastapi.testclient import TestClient
+
+from assistant.ask import Source
+from assistant.search import Passage
+from assistant.server import create_app
+
+
+class FakeAssistant:
+    def __init__(self):
+        self.sources = [Source(Passage("Guide/A+B/1", "Fan", "Steps", "", 0), ["text"])]
+        self.error = None
+        self.passages = 7
+        self.asked = []
+
+    def rephrase(self, question):
+        if self.error:
+            raise self.error
+        self.asked.append(question)
+        return f"query for {question}"
+
+    def find(self, question, query):
+        return self.sources
+
+    def answer(self, question, sources):
+        yield "Replace "
+        yield "it [1]."
+
+
+@pytest.fixture
+def assistant():
+    return FakeAssistant()
+
+
+@pytest.fixture
+def ask(assistant):
+    client = TestClient(create_app(assistant, "http://kiwix", "ifixit"))
+
+    def ask(question):
+        response = client.post("/api/ask", json={"question": question})
+        response.raise_for_status()
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    return ask
+
+
+def test_streams_the_sources_before_the_answer(ask):
+    assert ask("my fan is loud") == [
+        {"type": "rephrasing"},
+        {"type": "searching", "query": "query for my fan is loud", "passages": 7},
+        {
+            "type": "sources",
+            "sources": [{"title": "Fan", "url": "http://kiwix/content/ifixit/Guide/A%2BB/1"}],
+        },
+        {"type": "text", "text": "Replace "},
+        {"type": "text", "text": "it [1]."},
+        {"type": "done", "cited": [1]},
+    ]
+
+
+def test_no_sources_means_no_answer(ask, assistant):
+    assistant.sources = []
+    assert ask("boil an egg")[2:] == [
+        {"type": "sources", "sources": []},
+        {"type": "done", "cited": []},
+    ]
+
+
+def test_reports_that_ollama_is_down_and_takes_the_next_question(ask, assistant):
+    assistant.error = ConnectionRefusedError("connection refused")
+    assert ask("one")[-1]["type"] == "error"
+    assistant.error = None
+    assert ask("two")[-1]["type"] == "done"
+
+
+def test_a_second_question_waits_for_the_first(ask, assistant):
+    started, finish = threading.Event(), threading.Event()
+    rephrase = assistant.rephrase
+
+    def slow_rephrase(question):
+        if question == "first":
+            started.set()
+            assert finish.wait(5)
+        return rephrase(question)
+
+    assistant.rephrase = slow_rephrase
+    answers = {}
+    first = threading.Thread(target=lambda: answers.update(first=ask("first")))
+    first.start()
+    assert started.wait(5)
+    second = threading.Thread(target=lambda: answers.update(second=ask("second")))
+    second.start()
+    second.join(0.3)
+    assert second.is_alive()
+    finish.set()
+    first.join(5)
+    second.join(5)
+    assert answers["first"][0] == {"type": "rephrasing"}
+    assert answers["second"][0] == {"type": "waiting"}
+    assert answers["second"][-1]["type"] == "done"
+
+
+@pytest.mark.parametrize("question", ["", "   ", "\u200f", "x" * 20_001])
+def test_refuses_empty_questions_and_whole_files(assistant, question):
+    client = TestClient(create_app(assistant, "http://kiwix", "ifixit"))
+    assert client.post("/api/ask", json={"question": question}).status_code == 422
+
+
+def test_accepts_messy_questions(ask, assistant):
+    ask("  Galaxy\n\tS٢٣ ")
+    ask("word " * 300)
+    assert assistant.asked[0] == "Galaxy S23"
+    assert 490 < len(assistant.asked[1]) <= 500
+
+
+def test_serves_the_page_next_to_the_api(assistant, tmp_path):
+    (tmp_path / "index.html").write_text("<h1>Ask</h1>")
+    client = TestClient(create_app(assistant, "http://kiwix", "ifixit", tmp_path))
+    assert client.get("/").text == "<h1>Ask</h1>"
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_leaving_halfway_makes_room_for_the_next_question(assistant):
+    left = threading.Event()
+
+    def endless(question, sources):
+        while question == "first" and not left.wait(0.01):
+            yield "word "
+        # Still busy for a moment after the reader left.
+        yield "last"
+
+    assistant.answer = endless
+    config = uvicorn.Config(
+        create_app(assistant, "http://kiwix", "ifixit"), port=0, log_level="error"
+    )
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=5) as client:
+        with client.stream("POST", "/api/ask", json={"question": "first"}) as response:
+            for line in response.iter_lines():
+                if "word" in line:
+                    break
+        # "first" never ends by itself: only the reader leaving can free the turn.
+        assert '"done"' in client.post("/api/ask", json={"question": "second"}).text
+    left.set()
+    server.should_exit = True
+    thread.join(5)

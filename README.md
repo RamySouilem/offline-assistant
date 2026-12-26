@@ -20,7 +20,7 @@ nice -n 19 python -m assistant.index ~/kiwix/zim/ifixit_en_all_2025-12.zim --dat
 
 This takes hours. It logs its speed every minute, and it can be stopped at any time: the same command carries on where it stopped. The first run downloads the embedding model (135 MB), and after that everything works offline.
 
-When every passage is saved, it also indexes their words for the keyword search.
+When every passage is saved, it also indexes their words for the keyword search, and stores 8-bit copies of the vectors, which take less memory to search.
 
 ### Why this embedding model
 
@@ -52,7 +52,30 @@ If Ollama isn't running, it searches with the question as it is.
 
 The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
 
-## Asking a question
+## The web page
+
+```
+npm --prefix web ci && npm --prefix web run build
+python -m assistant.server --data /mnt/data/rag --web web/dist
+```
+
+It listens on http://127.0.0.1:8100. There's no login, so don't open it to a network you don't trust.
+
+The [page](web/src) is React and TypeScript, and the [server](src/assistant/server.py) is FastAPI. The source links appear as soon as the search is done, and the answer is streamed below them as the model writes it. The CPU can only write one answer at a time, so other questions wait for their turn. Stopping a question or closing the page frees that turn.
+
+An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
+
+The server needs about 700 MB of memory, on top of the language model in Ollama. These settings keep it from growing after each question:
+
+```
+MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=1000000 MALLOC_MMAP_THRESHOLD_=1000000
+```
+
+The page is called Dot, after the yellow dot that marks every source. It looks like a service manual: the yellow numbered balloons that tie a drawing to its parts list are the citations, and yellow is used for nothing else. The fonts, Kufam and IBM Plex Sans Arabic, cover English, French and Arabic, and are part of the build, so the page works without internet. The progress indicator is [LatticeLoader](web/src/react-bits/LatticeLoader.tsx) from [React Bits](https://reactbits.dev), under [its own licence](web/src/react-bits/LICENSE.md).
+
+To work on the page, run the server and `npm --prefix web run dev`.
+
+## Asking a question in the terminal
 
 ```
 python -m assistant.ask "how do I replace the battery of an LG G5" --data /mnt/data/rag

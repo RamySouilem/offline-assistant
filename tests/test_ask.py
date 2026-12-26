@@ -59,6 +59,22 @@ def test_the_longest_message_fits_the_context_of_the_model():
 
 def test_finds_the_cited_numbers():
     assert ask.cited("Use a T6 [1][3], or [2, 4]. Part [A12] fits.") == {1, 2, 3, 4}
+    assert ask.cited("استخدم مفك T6 [١] [٢، ٣].") == {1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    ("typed", "cleaned"),
+    [
+        (" my  fan\r\nis loud\t", "my fan is loud"),
+        ("بطارية S٢٣", "بطارية S23"),
+        ("\u202bLG\u00a0G5\u202c", "LG G5"),
+        ("ｉＰｈｏｎｅ １３", "iPhone 13"),
+        ("x" * 600, "x" * 500),
+        ("a" * 499 + " bcd", "a" * 499),
+    ],
+)
+def test_cleans_questions(typed, cleaned):
+    assert ask.clean(typed) == cleaned
 
 
 @pytest.fixture
@@ -73,7 +89,7 @@ def run(table, tmp_path, monkeypatch, capsys):
 
         monkeypatch.setattr(ask, "Embedder", QueryEmbedder)
         monkeypatch.setattr(ask, "rewrite", lambda question, url: question)
-        monkeypatch.setattr(ask, "write_answer", answer)
+        monkeypatch.setattr(ask.ollama, "chat", answer)
         arguments = ["ask", "Acme laptop", "--data", str(tmp_path), "--library", "test"]
         monkeypatch.setattr(sys, "argv", arguments)
         ask.main()
