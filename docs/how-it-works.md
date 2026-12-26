@@ -1,0 +1,64 @@
+# How it works
+
+The details behind the [README](../README.md): what I measured, and why things are the way they are.
+
+## Finding the pages
+
+1. A small language model in [Ollama](https://ollama.com) [rewrites the question](../src/assistant/rewrite.py) as a short English query. "Mon Xperia XZ1 Compact ne vibre plus" becomes "Xperia XZ1 Compact vibration issue". If Ollama isn't running, the question is used as it is.
+2. A keyword search and a vector search run on that query, and a second vector search on the original question.
+3. [Reciprocal rank fusion](../src/assistant/fusion.py) merges the three rankings.
+
+The keyword search runs on the passages rather than through Kiwix's own search. Kiwix finds whole pages and wants every word to match, which few everyday questions do.
+
+## Measuring the search
+
+```
+python -m assistant.evaluate questions/ifixit.jsonl --data /mnt/data/rag
+```
+
+[The questions](../questions/ifixit.jsonl) are in English, French and Arabic, each with the page that answers it. The command shows how often that page is in the top 5 for each search and for the merged result, and lists the questions that miss.
+
+It uses the "tune" half by default. The "test" half (`--split test`) is only for checking the final choice. On the 36 "tune" questions, rewriting and showing each page once raised the score from 25 to 33 in the top 5:
+
+| | English | French | Arabic |
+|---|---|---|---|
+| Keywords and vectors for the question as asked | 16 of 20 | 5 of 9 | 4 of 7 |
+| With the rewriting | 18 of 20 | 8 of 9 | 7 of 7 |
+
+These settings were chosen on the same questions, so expect a slightly lower score on new ones.
+
+Ten questions have no answer in the library, to test later that the assistant says so.
+
+## Writing the answer
+
+The model gets passages from the three best pages and writes a few sentences, citing the pages by number.
+
+- **It doesn't retell repair steps.** It names the guide, the tools, the difficulty and the time, and links to the guide with its pictures. In tests, the 2B model mistranslated steps into French and Arabic, for example "rubber feet" as "gloves".
+- **It can say that it doesn't know.** If no passage is close to the question, the model isn't asked at all. Otherwise it's told to say when the pages don't answer.
+- **It can still be wrong.** Check the linked page before a repair.
+
+## The web page
+
+The source links appear as soon as the search is done, and the answer is streamed below them. The CPU can only write one answer at a time, so other questions wait for their turn. Stopping a question or closing the page frees that turn.
+
+An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
+
+The server needs about 700 MB of memory, on top of the language model in Ollama. These settings keep it from growing after each question:
+
+```
+MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=1000000 MALLOC_MMAP_THRESHOLD_=1000000
+```
+
+## Why this embedding model
+
+I compared three models on 34 real iFixit pages and 29 questions in English, French and Arabic, using two CPU cores:
+
+| Model | Right page first | Arabic only | Passages per second |
+|---|---|---|---|
+| **multilingual-e5-small, 8-bit** | 28 of 29 | 6 of 6 | 39 |
+| multilingual-e5-small | 28 of 29 | 6 of 6 | 12 |
+| granite-embedding-97m-multilingual-r2 | 26 of 29 | 6 of 6 | 13 |
+| granite-embedding-97m-multilingual-r2, 8-bit | 22 of 29 | 4 of 6 | 14 |
+| bge-small-en-v1.5 | 24 of 29 | 2 of 6 | 19 |
+
+The test is small, so it only settles the first version. The speeds are from a newer CPU than the server's.
