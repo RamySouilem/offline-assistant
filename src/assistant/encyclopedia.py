@@ -107,6 +107,10 @@ class Encyclopedia:
         self.book = file.stem
         self.size = f"{self._archive.filesize / 1e9:.0f} GB"
 
+    def read_ahead(self) -> None:
+        """Let the model read the instructions of `rephrase` before there is a question."""
+        ollama.read_ahead(SEARCH_PROMPT, self._url)
+
     def rephrase(self, question: str) -> str:
         """The question as a short English search query."""
         answer = "".join(ollama.chat(SEARCH_PROMPT, f"{question} =>", MAX_QUERY, self._url))

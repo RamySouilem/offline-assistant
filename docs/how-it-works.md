@@ -101,11 +101,34 @@ The model gets passages from up to three pages and writes a few sentences, citin
 
 The source links appear as soon as the search is done, and the answer is streamed below them. The CPU can only write one answer at a time, so other questions wait for their turn. Stopping a question or closing the page frees that turn.
 
-An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
+An answer takes up to a minute, so the page always shows what is really happening: the question appears at once, placeholders hold the place of the answer and its sources, and four steps (rephrase, search, read, write) fill up as the server reports them. The bar inside a step only moves with time. While the model reads, a passage that Dot found is already there to read. Earlier answers fold away when the next question is asked. Pasted questions are cleaned up: spacing, invisible characters, Arabic digits and length.
 
-- **The model loads when the page opens**, so most of that wait is over by the time a question is typed. Ollama unloads it again after a few minutes without questions.
+- **The model gets ready before the question.** It loads when the page opens, and reads the fixed instructions of its first step. After an answer it does the same for a follow-up question. Ollama remembers what the model has read, so later only the question itself is new. On my test machine this took rewriting a question from 1.7 to 0.6 seconds. Ollama unloads the model again after a few minutes without questions.
 - **The last 50 answers stay in the browser**, below the start page after a reload. The server doesn't keep them. Asking the same thing again shows the earlier answer at once, with a button to really ask again. An answer with a 👎 isn't reused.
 - **Every source can show its passages**, the text that Dot found on that page, to check an answer without leaving.
+
+### What didn't make it faster
+
+Most of the wait is the model reading: the server's CPU manages about 45 tokens a second. So I tried two shortcuts on the [80 Wikipedia questions](../questions/wikipedia.jsonl), and counted the answers that contained the right fact:
+
+| | Right answers |
+| --- | --- |
+| As it is now: up to five passages | 74 |
+| Three passages | 70 |
+| Two passages, and no rewriting of English questions | 70 |
+| No rewriting of English questions | 71 |
+
+With less to read, it dated the battle of Verdun to 1792. A quick wrong answer isn't worth much, so both stayed out.
+
+To see what is worth trying next, Dot logs how long each step took, without the question. `docker logs` shows lines like this one, from my test machine:
+
+```
+Answered from Wikipedia in 7.4 s (wait 0.0, rephrase 0.6, search 1.4, read 3.1, write 2.4)
+```
+
+### Memory
+
+Ollama keeps up to 8 GB of what the model has read, whatever its container is allowed to use. With a limit of 3 GB it was killed after a few questions in a row. Setting `LLAMA_ARG_CACHE_RAM=256` (in MB) on the Ollama container prevents that, and is enough for Dot.
 
 The server needs about 700 MB of memory with both libraries, on top of the language model in Ollama. These settings keep it from growing after each question:
 

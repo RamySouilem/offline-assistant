@@ -2,7 +2,7 @@
 
 import argparse
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -20,6 +20,7 @@ class Library(Protocol):
     book: str  # its name in Kiwix
     size: str
 
+    def read_ahead(self) -> None: ...
     def rephrase(self, question: str) -> str: ...
     def find(self, question: str, query: str) -> list[Source]: ...
     def answer(self, question: str, query: str, sources: Sequence[Source]) -> Iterator[str]: ...
@@ -33,9 +34,21 @@ class Libraries:
         self._embedder, self._url = embedder, url
         self._router = Router(embedder) if general else None
 
-    def warm_up(self) -> None:
-        """Load the language model, which both libraries share."""
+    def warm_up(self, is_busy: Callable[[], bool], answered: str | None = None) -> None:
+        """Load the language model, and let it read what comes before the next question.
+
+        After `answered`, that is probably a follow-up in the same language. What Ollama
+        still has in memory takes no time. Stops early when it's busy, because a question
+        is more urgent.
+        """
         ollama.load(self._url)
+        steps = [library.read_ahead for library in (self._general, self._repairs) if library]
+        if answered is not None:
+            steps.insert(0, lambda: followup.read_ahead(answered, self._url))
+        for step in steps:
+            if is_busy():
+                return
+            step()
 
     def complete(self, question: str, before: str, answer: str) -> str:
         """A follow-up question, written out in full."""

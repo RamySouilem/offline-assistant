@@ -18,9 +18,30 @@ def load(url: str = URL) -> None:
         pass
 
 
-def _post(url: str, body: dict) -> urllib.request.Request:
+def read_ahead(system: str, url: str = URL, turns: Sequence[tuple[str, str]] = ()) -> None:
+    """Let the model read the part of a prompt that is always the same.
+
+    Ollama keeps what it has read. The next `chat` with the same `system` and `turns` then
+    only reads the question, but only if an earlier prompt ended right where the question
+    starts. That's why this writes out the format of the model's conversations by hand. If
+    another model has another format, nothing breaks, but nothing gets faster either.
+    """
+    messages = [("system", system), *turns]
+    prompt = "".join(f"<|im_start|>{role}\n{text}<|im_end|>\n" for role, text in messages)
+    body = {
+        "model": MODEL,
+        "raw": True,
+        "stream": False,
+        "prompt": f"{prompt}<|im_start|>user\n",
+        "options": {"num_predict": 1},
+    }
+    with urllib.request.urlopen(_post(url, body, "generate"), timeout=TIMEOUT):
+        pass
+
+
+def _post(url: str, body: dict, action: str = "chat") -> urllib.request.Request:
     return urllib.request.Request(
-        f"{url}/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"}
+        f"{url}/api/{action}", json.dumps(body).encode(), {"Content-Type": "application/json"}
     )
 
 

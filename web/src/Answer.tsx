@@ -77,7 +77,7 @@ export function Answer({ entry, onToggle, onStop, onAskAgain, onAskAlone, onRate
           {entry.state === "stopped" && <p>Stopped.</p>}
           {entry.error && <p className="error">{entry.error}</p>}
         </div>
-        {working && !entry.text && <Skeleton lines={3} />}
+        {working && !entry.text && <Preview entry={entry} />}
         {(entry.state === "failed" || entry.state === "stopped") && (
           <button type="button" className="secondary" onClick={onAskAgain}>
             Ask again
@@ -211,6 +211,23 @@ function Steps({ current }: { current: number }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Something to read while the model reads: the first passage that was found. */
+function Preview({ entry }: { entry: Entry }) {
+  const source = entry.sources[0];
+  const passage = source?.passages?.[0];
+  if (!passage) return <Skeleton lines={3} />;
+  return (
+    <figure className="preview">
+      <figcaption>
+        From “{source.title}”, while Dot writes the answer:
+      </figcaption>
+      <blockquote lang="en" dir="ltr">
+        {passage}
+      </blockquote>
+    </figure>
   );
 }
 

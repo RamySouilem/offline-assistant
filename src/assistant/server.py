@@ -11,6 +11,7 @@ import asyncio
 import json
 import sys
 import threading
+import time
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Annotated
@@ -78,6 +79,24 @@ class EventStream(StreamingResponse):
             yield json.dumps(event, ensure_ascii=False) + "\n"
 
 
+class Laps:
+    """The seconds that each step of an answer took, for the log."""
+
+    def __init__(self):
+        self._start = self._last = time.perf_counter()
+        self._seconds: dict[str, float] = {}
+
+    def end(self, step: str) -> None:
+        now = time.perf_counter()
+        # A step runs twice when the first library finds nothing.
+        self._seconds[step] = self._seconds.get(step, 0) + now - self._last
+        self._last = now
+
+    def __str__(self) -> str:
+        steps = ", ".join(f"{step} {seconds:.1f}" for step, seconds in self._seconds.items())
+        return f"{self._last - self._start:.1f} s ({steps})"
+
+
 def create_app(
     libraries: Libraries,
     kiwix: str,
@@ -90,14 +109,14 @@ def create_app(
 
     loading = threading.Lock()
 
-    def load_model() -> None:
+    def warm_up_model(answered: str | None = None) -> None:
         # Pages can open at the same time, and a running answer already has the model.
         if turn.locked() or not loading.acquire(blocking=False):
             return
         try:
-            libraries.warm_up()
+            libraries.warm_up(turn.locked, answered)
         except OSError as error:
-            print(f"Couldn't load the language model: {error}", file=sys.stderr, flush=True)
+            print(f"Couldn't prepare the language model: {error}", file=sys.stderr, flush=True)
         finally:
             loading.release()
 
@@ -106,7 +125,9 @@ def create_app(
     ) -> Iterator[dict]:
         if turn.locked():
             yield {"type": "waiting"}
+        laps = Laps()
         with turn:
+            laps.end("wait")
             if stopped.is_set():
                 return
             try:
@@ -114,6 +135,7 @@ def create_app(
                     yield {"type": "understanding"}
                     asked = question
                     question = libraries.complete(asked, previous.question, previous.answer)
+                    laps.end("understand")
                     if stopped.is_set():
                         return
                     if question != asked:
@@ -121,6 +143,7 @@ def create_app(
                 for library in libraries.for_question(question):
                     yield {"type": "rephrasing"}
                     query = library.rephrase(question)
+                    laps.end("rephrase")
                     if stopped.is_set():
                         return
                     yield {
@@ -130,6 +153,7 @@ def create_app(
                         "size": library.size,
                     }
                     sources = library.find(question, query)
+                    laps.end("search")
                     if stopped.is_set():
                         return
                     if sources:
@@ -149,11 +173,20 @@ def create_app(
                 for text in library.answer(question, query, sources) if sources else ():
                     if stopped.is_set():
                         return  # closes the connection to Ollama, which stops writing
+                    if not answer:
+                        laps.end("read")
                     answer += text
                     yield {"type": "text", "text": text}
+                laps.end("write")
+                # Without the question, which is nobody else's business.
+                result = f"Answered from {library.name}" if sources else "Found nothing"
+                print(f"{result} in {laps}", flush=True)
                 yield {"type": "done", "cited": sorted(cited(answer))}
             except OSError as error:
                 yield {"type": "error", "message": f"The language model isn't available: {error}"}
+                return
+        # While the answer is being read. Not here, so that the page sees that it's complete.
+        threading.Thread(target=warm_up_model, args=(question,), daemon=True).start()
 
     @app.post("/api/ask")
     async def ask(body: Ask) -> EventStream:
@@ -164,7 +197,7 @@ def create_app(
     @app.post("/api/warm-up", status_code=202)
     def warm_up(tasks: BackgroundTasks) -> None:
         """Called when the page opens, so the model is ready by the time of the question."""
-        tasks.add_task(load_model)
+        tasks.add_task(warm_up_model)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:

@@ -522,6 +522,22 @@ h3 {
   border-top: 1px solid var(--line);
 }
 
+.preview {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+.preview blockquote {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0.5rem 0 0;
+  padding-inline-start: 0.9rem;
+  border-inline-start: 3px solid var(--line);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
 .skeleton span {
   display: block;
   height: 0.8rem;
